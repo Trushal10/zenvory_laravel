@@ -1,0 +1,198 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---- Zenvory tokens: "thermal paper & teal" -------------------------- */
+:root {
+  --paper: 250 249 246;      /* warm label-paper white */
+  --card: 255 255 255;
+  --ink: 22 33 31;           /* deep green-black */
+  --sub: 92 106 102;         /* muted ink */
+  --line: 22 33 31;          /* used at low alpha for hairlines */
+  --teal: 14 107 99;         /* primary — money kept */
+  --teal-deep: 9 79 73;
+  --teal-tint: 227 240 238;
+  --gold: 214 141 34;        /* marigold — highlights, plan badge */
+  --loss: 189 62 55;         /* madder — money leaking */
+  --info: 62 92 118;         /* slate — neutral signals */
+}
+.dark {
+  --paper: 15 22 21;
+  --card: 22 32 30;
+  --ink: 233 238 235;
+  --sub: 148 162 157;
+  --line: 233 238 235;
+  --teal: 62 168 156;
+  --teal-deep: 96 194 182;
+  --teal-tint: 26 48 45;
+  --gold: 226 164 74;
+  --loss: 224 106 98;
+  --info: 133 158 180;
+}
+
+html { -webkit-font-smoothing: antialiased; }
+body { @apply bg-paper text-ink font-sans; font-size: 14.5px; }
+
+::selection { background: rgb(var(--teal) / 0.22); }
+
+/* hairline helper */
+.hairline { border-color: rgb(var(--line) / 0.10); }
+.dark .hairline { border-color: rgb(var(--line) / 0.14); }
+
+/* ---- ticket-stub eyebrow (section label motif) ----------------------- */
+.stub {
+  @apply inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-sub;
+}
+.stub::before {
+  content: '';
+  width: 22px; height: 2px;
+  background-image: radial-gradient(circle, rgb(var(--teal)) 1.1px, transparent 1.2px);
+  background-size: 6px 2px;
+  background-repeat: repeat-x;
+}
+
+/* ---- cards ---- */
+.card { @apply bg-card rounded-xl2 border hairline; }
+.card-hover { @apply transition-shadow duration-200 hover:shadow-lift; }
+
+/* ---- inputs ---- */
+.field {
+  @apply w-full rounded-lg border hairline bg-card px-3 py-2 text-sm text-ink placeholder:text-sub/60
+    focus:outline-none focus:ring-2 focus:ring-teal/35 focus:border-teal/50 transition;
+}
+select.field { @apply pr-8 appearance-none bg-no-repeat; background-position: right 0.6rem center;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235C6A66' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+.label { @apply block text-[12px] font-medium text-sub mb-1.5; }
+
+/* ---- table ---- */
+.tbl { @apply w-full text-sm; }
+.tbl thead th {
+  @apply sticky top-0 z-[1] bg-card/95 backdrop-blur text-left text-[11px] font-semibold uppercase tracking-[0.1em] text-sub
+    px-3.5 py-2.5 border-b hairline whitespace-nowrap select-none;
+}
+.tbl tbody td { @apply px-3.5 py-2.5 border-b hairline align-middle; }
+.tbl tbody tr { @apply transition-colors; }
+.tbl tbody tr:hover { background: rgb(var(--teal) / 0.045); }
+.num { @apply font-mono tabular-nums; }
+
+/* ---- scrollbars ---- */
+.scroll-slim::-webkit-scrollbar { height: 8px; width: 8px; }
+.scroll-slim::-webkit-scrollbar-thumb { background: rgb(var(--line) / 0.18); border-radius: 8px; }
+.scroll-slim::-webkit-scrollbar-track { background: transparent; }
+
+/* ---- motion ---- */
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise .32s cubic-bezier(.2,.7,.3,1) both; }
+@keyframes drawer-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.drawer-in { animation: drawer-in .28s cubic-bezier(.2,.7,.3,1) both; }
+@keyframes fill-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.fill-x { transform-origin: left; animation: fill-x .8s cubic-bezier(.25,.8,.3,1) both; }
+@keyframes pulse-dot { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+.pulse-dot { animation: pulse-dot 1.6s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rise, .drawer-in, .fill-x, .pulse-dot { animation: none !important; }
+  * { transition-duration: 0.01ms !important; }
+}
+
+/* focus visibility */
+:focus-visible { outline: 2px solid rgb(var(--teal) / 0.7); outline-offset: 2px; border-radius: 6px; }
+
+/* ====================================================================== */
+/* MARKETING — "The Ledger"                                               */
+/* Public pages (/, /about, /contact, /pricing, /guides). Scoped so none   */
+/* of this can reach the product UI.                                       */
+/* ====================================================================== */
+
+/* The marketing pages are a single committed light design. This pins every
+   themed token to its light value for the subtree, so a visitor carrying a
+   `dark` class from the app never sees an inverted marketing page. */
+.marketing-scope {
+  --paper: 250 249 246;
+  --card: 255 255 255;
+  --ink: 15 25 23;          /* deeper than the app's ink — more contrast on paper */
+  --sub: 92 106 102;
+  --line: 15 25 23;
+  --teal: 14 107 99;
+  --teal-deep: 9 79 73;
+  --teal-tint: 227 240 238;
+  --gold: 214 141 34;
+  --loss: 189 62 55;
+  --info: 62 92 118;
+
+  /* Ledger variables. `.on-ink` flips them for verso (dark) grounds so rules,
+     rails, grain and focus rings adapt without every component re-declaring. */
+  --zv-ring: #0e6b63;
+  --zv-rule: 15 25 23;
+  --zv-rule-a: 0.1;
+  --zv-tick-a: 0.2;
+  --zv-grain-blend: multiply;
+
+  font-size: 16px;
+  color: rgb(var(--ink));
+  background-color: rgb(var(--paper));
+
+  /* 360px safety net. The pricing comparison table has a position:sticky
+     first column, and Chrome propagates its width into ancestor scrollWidth
+     even though the table's own wrapper scrolls correctly — which gave the
+     whole page a horizontal scrollbar on mobile. `clip` fixes it without
+     creating a scroll container, so sticky keeps working; `hidden` would
+     break it. Scoped here so the admin app is untouched. */
+  overflow-x: clip;
+}
+
+.marketing-scope .on-ink {
+  --zv-ring: #faf9f6;
+  --zv-rule: 250 249 246;
+  --zv-rule-a: 0.14;
+  --zv-tick-a: 0.26;
+  --zv-grain-blend: screen;
+}
+
+.marketing-scope h1,
+.marketing-scope h2,
+.marketing-scope h3 { text-wrap: balance; }
+
+/* A rule, not a box. Named zv-rule because `.hairline` is already the
+   product's border-colour helper and means something different. */
+.marketing-scope .zv-rule {
+  display: block;
+  width: 100%;
+  height: 1px;
+  border: 0;
+  background-color: rgb(var(--zv-rule) / var(--zv-rule-a));
+}
+
+/* Thin vertical rule with tick marks, for stepped content. */
+.marketing-scope .ledger-rail { position: relative; padding-left: 1.75rem; }
+.marketing-scope .ledger-rail::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 7px;
+  background-image:
+    linear-gradient(rgb(var(--zv-rule) / var(--zv-rule-a)), rgb(var(--zv-rule) / var(--zv-rule-a))),
+    repeating-linear-gradient(to bottom, rgb(var(--zv-rule) / var(--zv-tick-a)) 0 1px, transparent 1px 14px);
+  background-size: 1px 100%, 7px 100%;
+  background-repeat: no-repeat, repeat-y;
+}
+
+/* Paper tooth. CSS only, no asset, deliberately almost invisible. */
+.marketing-scope .grain { position: relative; }
+.marketing-scope .grain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: var(--zv-grain-blend);
+  background-image:
+    repeating-linear-gradient(0deg, rgb(var(--zv-rule) / 0.028) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgb(var(--zv-rule) / 0.02) 0 1px, transparent 1px 4px);
+}
+
+.marketing-scope :where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--zv-ring);
+  outline-offset: 2px;
+}

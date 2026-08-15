@@ -1,0 +1,8 @@
+Sub Order No,Order Date,SKU,Product Name,Quantity,Size,Customer State,Reason for Credit Entry,Supplier Listed Price (Incl. GST + Commission)
+MSH90001,05/08/2026,KUR-AQUA-M,Aqua Block-Print Cotton Kurti,1,M,Maharashtra,DELIVERED,289
+MSH90002,05/08/2026,LEG-BLK-FREE,Black Ankle Leggings,2,Free,Bihar,SHIPPED,338
+MSH90003,06/08/2026,SAR-TEAL-02,Teal Silk-Blend Saree,1,Free,Karnataka,RTO_COMPLETE,599
+MSH90004,06/08/2026,NEW-SCARF-01,Printed Cotton Scarf,1,Free,Delhi,DELIVERED,159
+MSH90005,07/08/2026,TOP-CRP-M,Crepe Casual Top M,1,M,Gujarat,CANCELLED,219
+,,BAD-ROW-NO-SUBID,,1,,,DELIVERED,199
+MSH90007,08/08/2026,,Missing SKU Product,1,M,Punjab,DELIVERED,249

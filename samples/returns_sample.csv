@@ -1,0 +1,3 @@
+Sub Order No,Return Type,Return Reason,AWB Number,Return Created Date,Expected Delivery Date,SKU,Qty,Return Status
+MSH90003,RTO,Undelivered - returned to origin,AWB55510001,08/08/2026,14/08/2026,SAR-TEAL-02,1,In Transit
+MSH90001,Customer Return,Size issue,AWB55510002,09/08/2026,16/08/2026,KUR-AQUA-M,1,Out for delivery

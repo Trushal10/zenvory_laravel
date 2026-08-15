@@ -1,0 +1,149 @@
+<?php
+
+use App\Http\Controllers\Api\AlertController;
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\ClaimController;
+use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\JobworkController;
+use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\PnlController;
+use App\Http\Controllers\Api\ProductController;
+use App\Http\Controllers\Api\ReportController;
+use App\Http\Controllers\Api\ReturnController;
+use App\Http\Controllers\Api\UploadController;
+use App\Http\Controllers\Api\WorkspaceController;
+use Illuminate\Support\Facades\Route;
+
+/*
+|--------------------------------------------------------------------------
+| Zenvory API — a route-for-route port of the Express build's index.js
+|--------------------------------------------------------------------------
+|
+| Every path, method and status code below is the one the React client already
+| calls, so the front end needed no URL changes at all.
+|
+| The business-setup gate: everything under `$gated` is a module a seller can
+| only open once the setup wizard is finished; until then those answer 403 with
+| code "SETUP_REQUIRED" (RequireSetup middleware).
+|
+| /auth stays open — the client reads GET /auth/me to learn the state, and
+| signing out must always work — as does /workspace, which the wizard reads and
+| writes. The two workspace areas that ARE gated, team and plan management,
+| carry setup.required on their own routes below.
+|
+| auth.required runs on the group so RequireSetup knows which workspace is
+| asking; it short-circuits if the session is already resolved.
+*/
+
+Route::get('/health', fn () => response()->json([
+    'ok' => true,
+    'service' => 'zenvory-api',
+    'time' => gmdate('Y-m-d\TH:i:s.v\Z'),
+]));
+
+Route::prefix('v1')->group(function () {
+
+    /* ---------------- auth (open) ---------------- */
+    Route::prefix('auth')->group(function () {
+        Route::post('/register', [AuthController::class, 'register']);
+        Route::post('/login', [AuthController::class, 'login']);
+        Route::post('/accept-invite', [AuthController::class, 'acceptInvite']);
+        Route::post('/forgot', [AuthController::class, 'forgot']);
+        Route::post('/reset', [AuthController::class, 'reset']);
+
+        Route::middleware('auth.required')->group(function () {
+            Route::get('/me', [AuthController::class, 'me']);
+            Route::patch('/me', [AuthController::class, 'updateMe']);
+        });
+    });
+
+    /* ---------------- workspace (open during setup) ---------------- */
+    Route::prefix('workspace')->middleware('auth.required')->group(function () {
+        Route::get('/', [WorkspaceController::class, 'show']);
+        Route::patch('/', [WorkspaceController::class, 'update'])->middleware('perm:manage_settings');
+
+        // the setup wizard itself
+        Route::patch('/setup/progress', [WorkspaceController::class, 'saveProgress'])->middleware('perm:manage_settings');
+        Route::post('/setup', [WorkspaceController::class, 'finishSetup'])->middleware('perm:manage_settings');
+
+        // plan + team are gated until setup is done
+        Route::post('/plan', [WorkspaceController::class, 'changePlan'])->middleware(['setup.required', 'perm:manage_billing']);
+        Route::get('/team', [WorkspaceController::class, 'team'])->middleware('setup.required');
+        Route::post('/team/invite', [WorkspaceController::class, 'invite'])->middleware(['setup.required', 'perm:manage_team']);
+        Route::patch('/team/{id}', [WorkspaceController::class, 'updateMember'])->middleware(['setup.required', 'perm:manage_team']);
+        Route::delete('/team/{id}', [WorkspaceController::class, 'removeMember'])->middleware(['setup.required', 'perm:manage_team']);
+    });
+
+    /* ---------------- modules (behind the setup gate) ---------------- */
+    Route::middleware(['auth.required', 'setup.required'])->group(function () {
+
+        /* products — /export and /restock-suggestions are declared before
+           /{id} so those literal paths are never captured as an id. */
+        Route::prefix('products')->group(function () {
+            Route::get('/', [ProductController::class, 'index']);
+            Route::get('/export', [ProductController::class, 'export'])->middleware('perm:export_reports');
+            Route::get('/restock-suggestions', [ProductController::class, 'restockSuggestions']);
+            Route::post('/', [ProductController::class, 'store'])->middleware('perm:manage_products');
+            Route::get('/{id}', [ProductController::class, 'show']);
+            Route::patch('/{id}', [ProductController::class, 'update'])->middleware('perm:manage_products');
+            Route::post('/{id}/adjust', [ProductController::class, 'adjust'])->middleware('perm:adjust_stock');
+            Route::delete('/{id}', [ProductController::class, 'archive'])->middleware('perm:manage_products');
+        });
+
+        Route::prefix('uploads')->group(function () {
+            Route::post('/', [UploadController::class, 'store'])->middleware('perm:import_data');
+            Route::post('/{id}/commit', [UploadController::class, 'commit'])->middleware('perm:import_data');
+            Route::get('/', [UploadController::class, 'index']);
+            Route::get('/{id}', [UploadController::class, 'show']);
+        });
+
+        Route::prefix('orders')->group(function () {
+            Route::get('/', [OrderController::class, 'index']);
+            Route::get('/export', [OrderController::class, 'export'])->middleware('perm:export_reports');
+            Route::get('/{id}', [OrderController::class, 'show']);
+        });
+
+        Route::prefix('returns')->group(function () {
+            Route::get('/', [ReturnController::class, 'index']);
+            Route::get('/patterns', [ReturnController::class, 'patterns']);
+            Route::get('/export', [ReturnController::class, 'export'])->middleware('perm:export_reports');
+            Route::post('/{id}/receive', [ReturnController::class, 'receive'])->middleware('perm:manage_returns');
+            Route::post('/{id}/dispute', [ReturnController::class, 'dispute'])->middleware('perm:manage_returns');
+            Route::post('/{id}/claim', [ReturnController::class, 'claim'])->middleware('perm:manage_claims');
+        });
+
+        Route::prefix('claims')->group(function () {
+            Route::get('/', [ClaimController::class, 'index']);
+            Route::get('/export', [ClaimController::class, 'export'])->middleware('perm:export_reports');
+            Route::post('/', [ClaimController::class, 'store'])->middleware('perm:manage_claims');
+            Route::patch('/{id}', [ClaimController::class, 'update'])->middleware('perm:manage_claims');
+            Route::delete('/{id}', [ClaimController::class, 'destroy'])->middleware('perm:manage_claims');
+        });
+
+        Route::prefix('pnl')->group(function () {
+            Route::get('/summary', [PnlController::class, 'summary']);
+            // /by-sku/export before /by-sku so the longer path wins
+            Route::get('/by-sku/export', [PnlController::class, 'exportBySku'])->middleware('perm:export_reports');
+            Route::get('/by-sku', [PnlController::class, 'bySku']);
+            Route::get('/by-day', [PnlController::class, 'byDay']);
+            Route::get('/export', [PnlController::class, 'export'])->middleware('perm:export_reports');
+        });
+
+        Route::prefix('jobworks')->group(function () {
+            Route::get('/', [JobworkController::class, 'index']);
+            Route::get('/export', [JobworkController::class, 'export'])->middleware('perm:export_reports');
+            Route::post('/', [JobworkController::class, 'store'])->middleware('perm:manage_jobworks');
+            Route::post('/{id}/receive', [JobworkController::class, 'receive'])->middleware('perm:manage_jobworks');
+            Route::patch('/{id}', [JobworkController::class, 'update'])->middleware('perm:manage_jobworks');
+        });
+
+        Route::prefix('alerts')->group(function () {
+            Route::get('/', [AlertController::class, 'index']);
+            Route::post('/read', [AlertController::class, 'markRead']);
+            Route::post('/scan', [AlertController::class, 'scan']);
+        });
+
+        Route::get('/reports', [ReportController::class, 'index']);
+        Route::get('/dashboard', [DashboardController::class, 'index']);
+    });
+});
