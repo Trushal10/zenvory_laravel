@@ -1,0 +1,36 @@
+{
+  "node_modules/pdfjs-dist/build/pdf.worker.min.mjs": {
+    "file": "assets/pdf.worker.min-FHbmGBN0.mjs",
+    "src": "node_modules/pdfjs-dist/build/pdf.worker.min.mjs"
+  },
+  "resources/css/styles.css": {
+    "file": "assets/styles-C0jCm0pI.css",
+    "name": "styles",
+    "names": [
+      "styles.css"
+    ],
+    "src": "resources/css/styles.css",
+    "isEntry": true
+  },
+  "resources/js/app.js": {
+    "file": "assets/app-HtEzwcKT.js",
+    "name": "app",
+    "src": "resources/js/app.js",
+    "isEntry": true,
+    "dynamicImports": [
+      "resources/js/marketing/pages/tools/ShippingLabelCropper.vue"
+    ]
+  },
+  "resources/js/marketing/pages/tools/ShippingLabelCropper.vue": {
+    "file": "assets/ShippingLabelCropper--HCUiUrI.js",
+    "name": "ShippingLabelCropper",
+    "src": "resources/js/marketing/pages/tools/ShippingLabelCropper.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "resources/js/app.js"
+    ],
+    "assets": [
+      "assets/pdf.worker.min-FHbmGBN0.mjs"
+    ]
+  }
+}
