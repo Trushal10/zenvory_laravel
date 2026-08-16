@@ -62,6 +62,27 @@ class Num
             'rows_total' => 'int', 'rows_imported' => 'int', 'rows_updated' => 'int',
             'rows_failed' => 'int',
         ],
+        'tasks' => [
+            // joined/derived: the board counts open work per column
+            'overdue' => 'int',
+        ],
+        'bank_payouts' => [
+            'amount' => 'float', 'matched_amount' => 'float', 'variance' => 'float',
+            'matched_count' => 'int',
+        ],
+        'catalogs' => [
+            'price' => 'float', 'image_count' => 'int',
+            // derived by the list query
+            'variant_count' => 'int', 'linked_count' => 'int', 'quality' => 'int',
+        ],
+        'catalog_variants' => [
+            'price' => 'float',
+        ],
+        'sku_mappings' => [
+            'seen_count' => 'int', 'orders_filled' => 'int',
+            // derived by the scan: 0-100 similarity against the suggested product
+            'score' => 'int',
+        ],
     ];
 
     /** Cast one row (stdClass or array) against a table's numeric map. */

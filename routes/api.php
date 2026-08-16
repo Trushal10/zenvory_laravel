@@ -1,15 +1,21 @@
 <?php
 
+use App\Http\Controllers\Api\AiController;
 use App\Http\Controllers\Api\AlertController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\ClaimController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\InsightController;
 use App\Http\Controllers\Api\JobworkController;
+use App\Http\Controllers\Api\MappingController;
 use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PnlController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\ReturnController;
+use App\Http\Controllers\Api\TaskController;
 use App\Http\Controllers\Api\UploadController;
 use App\Http\Controllers\Api\WorkspaceController;
 use Illuminate\Support\Facades\Route;
@@ -141,6 +147,65 @@ Route::prefix('v1')->group(function () {
             Route::get('/', [AlertController::class, 'index']);
             Route::post('/read', [AlertController::class, 'markRead']);
             Route::post('/scan', [AlertController::class, 'scan']);
+        });
+
+        /* tasks — /export and /from-alert are literal, so they are declared
+           before /{id} for the same reason products' /export is. */
+        Route::prefix('tasks')->group(function () {
+            Route::get('/', [TaskController::class, 'index']);
+            Route::get('/export', [TaskController::class, 'export'])->middleware('perm:export_reports');
+            Route::post('/', [TaskController::class, 'store'])->middleware('perm:manage_tasks');
+            Route::post('/from-alert/{alertId}', [TaskController::class, 'fromAlert'])->middleware('perm:manage_tasks');
+            Route::patch('/{id}', [TaskController::class, 'update'])->middleware('perm:manage_tasks');
+            Route::delete('/{id}', [TaskController::class, 'destroy'])->middleware('perm:manage_tasks');
+        });
+
+        /* payments — settlements are read from the order book; payouts are the
+           seller's own record of what the bank actually credited. Logging and
+           reconciling a payout is import_data: it is bookkeeping, not settings. */
+        Route::prefix('payments')->group(function () {
+            Route::get('/settlements', [PaymentController::class, 'settlements']);
+            Route::get('/settlements/export', [PaymentController::class, 'exportSettlements'])->middleware('perm:export_reports');
+            Route::get('/payouts', [PaymentController::class, 'payouts']);
+            Route::post('/payouts', [PaymentController::class, 'storePayout'])->middleware('perm:import_data');
+            Route::post('/payouts/{id}/reconcile', [PaymentController::class, 'reconcile'])->middleware('perm:import_data');
+            Route::delete('/payouts/{id}', [PaymentController::class, 'destroyPayout'])->middleware('perm:import_data');
+        });
+
+        Route::prefix('catalogs')->group(function () {
+            Route::get('/', [CatalogController::class, 'index']);
+            Route::get('/export', [CatalogController::class, 'export'])->middleware('perm:export_reports');
+            Route::post('/', [CatalogController::class, 'store'])->middleware('perm:manage_catalogs');
+            Route::get('/{id}', [CatalogController::class, 'show']);
+            Route::patch('/{id}', [CatalogController::class, 'update'])->middleware('perm:manage_catalogs');
+            Route::delete('/{id}', [CatalogController::class, 'destroy'])->middleware('perm:manage_catalogs');
+            Route::post('/{id}/variants', [CatalogController::class, 'storeVariant'])->middleware('perm:manage_catalogs');
+            Route::patch('/{id}/variants/{vid}', [CatalogController::class, 'updateVariant'])->middleware('perm:manage_catalogs');
+            Route::delete('/{id}/variants/{vid}', [CatalogController::class, 'destroyVariant'])->middleware('perm:manage_catalogs');
+        });
+
+        /* mapping — /scan before /{id} so the literal path is never read as an id. */
+        Route::prefix('mapping')->group(function () {
+            Route::get('/', [MappingController::class, 'index']);
+            Route::get('/export', [MappingController::class, 'export'])->middleware('perm:export_reports');
+            Route::post('/scan', [MappingController::class, 'scan'])->middleware('perm:manage_mapping');
+            Route::post('/{id}/accept', [MappingController::class, 'accept'])->middleware('perm:manage_mapping');
+            Route::post('/{id}/ignore', [MappingController::class, 'ignore'])->middleware('perm:manage_mapping');
+            Route::delete('/{id}', [MappingController::class, 'destroy'])->middleware('perm:manage_mapping');
+        });
+
+        Route::prefix('insights')->group(function () {
+            Route::get('/', [InsightController::class, 'index']);
+            Route::get('/export', [InsightController::class, 'export'])->middleware('perm:export_reports');
+        });
+
+        /* ai — every route needs use_ai, so the permission sits on the group. */
+        Route::prefix('ai')->middleware('perm:use_ai')->group(function () {
+            Route::get('/threads', [AiController::class, 'index']);
+            Route::post('/threads', [AiController::class, 'store']);
+            Route::get('/threads/{id}', [AiController::class, 'show']);
+            Route::delete('/threads/{id}', [AiController::class, 'destroy']);
+            Route::post('/ask', [AiController::class, 'ask']);
         });
 
         Route::get('/reports', [ReportController::class, 'index']);

@@ -2,6 +2,7 @@
 import {
   LayoutGrid, Package, RotateCcw, ShieldAlert, Boxes, Hammer, TrendingUp,
   FileDown, UploadCloud, Bell, Users, Settings,
+  BarChart3, Sparkles, LayoutList, Link2, CheckSquare, IndianRupee,
 } from 'lucide-vue-next';
 import { useAuth } from '../stores/auth';
 import Chip from './ui/Chip.vue';
@@ -11,13 +12,28 @@ defineEmits(['navigate']);
 const { workspace, can } = useAuth();
 
 const NAV = [
-  { group: 'Overview', items: [{ to: '/admin', icon: LayoutGrid, label: 'Dashboard', end: true }] },
+  {
+    group: 'Overview',
+    items: [
+      { to: '/admin', icon: LayoutGrid, label: 'Dashboard', end: true },
+      { to: '/admin/insights', icon: BarChart3, label: 'Seller insights' },
+      { to: '/admin/ai', icon: Sparkles, label: 'AI manager', perm: 'use_ai' },
+    ],
+  },
+  {
+    group: 'Listings',
+    items: [
+      { to: '/admin/catalogs', icon: LayoutList, label: 'Catalogs', perm: 'manage_catalogs' },
+      { to: '/admin/mapping', icon: Link2, label: 'Mapping', perm: 'manage_mapping' },
+    ],
+  },
   {
     group: 'Operations',
     items: [
       { to: '/admin/orders', icon: Package, label: 'Orders' },
       { to: '/admin/returns', icon: RotateCcw, label: 'Returns' },
       { to: '/admin/claims', icon: ShieldAlert, label: 'Claims' },
+      { to: '/admin/tasks', icon: CheckSquare, label: 'Tasks' },
     ],
   },
   {
@@ -30,6 +46,7 @@ const NAV = [
   {
     group: 'Money',
     items: [
+      { to: '/admin/payments', icon: IndianRupee, label: 'Payments' },
       { to: '/admin/pnl', icon: TrendingUp, label: 'Profit & loss' },
       { to: '/admin/reports', icon: FileDown, label: 'Reports' },
     ],

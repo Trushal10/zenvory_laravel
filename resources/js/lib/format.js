@@ -77,6 +77,40 @@ export const JOB_STATUS = {
   cancelled: { label: 'Cancelled', tone: 'mute' },
 };
 
+export const TASK_STATUS = {
+  todo:      { label: 'To do',       tone: 'mute' },
+  doing:     { label: 'In progress', tone: 'info' },
+  done:      { label: 'Done',        tone: 'good' },
+  cancelled: { label: 'Cancelled',   tone: 'mute' },
+};
+
+export const TASK_PRIORITY = {
+  low:    { label: 'Low',    tone: 'mute' },
+  normal: { label: 'Normal', tone: 'info' },
+  high:   { label: 'High',   tone: 'warn' },
+};
+
+/* A payout is `short` when the bank credit came in under the settlements dated
+   around it — the one status on this list that is money owed to the seller. */
+export const PAYOUT_STATUS = {
+  unreconciled: { label: 'Unreconciled', tone: 'mute' },
+  matched:      { label: 'Matched',      tone: 'good' },
+  short:        { label: 'Short paid',   tone: 'bad' },
+  over:         { label: 'Over paid',    tone: 'warn' },
+};
+
+export const CATALOG_STATUS = {
+  active:   { label: 'Active',   tone: 'good' },
+  draft:    { label: 'Draft',    tone: 'mute' },
+  archived: { label: 'Archived', tone: 'mute' },
+};
+
+export const MAPPING_STATUS = {
+  needs_mapping: { label: 'Needs mapping', tone: 'warn' },
+  mapped:        { label: 'Mapped',        tone: 'good' },
+  ignored:       { label: 'Ignored',       tone: 'mute' },
+};
+
 export const ROLES = {
   owner:   { label: 'Owner',   blurb: 'Everything, including billing and the team' },
   admin:   { label: 'Admin',   blurb: 'Everything except billing' },

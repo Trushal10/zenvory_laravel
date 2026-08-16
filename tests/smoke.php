@@ -363,6 +363,264 @@ try {
     $reports = $api('GET', '/reports', ['token' => $owner['token']])['json'];
     $ok('report catalog lists 7 exports', count($reports['items']) === 7);
 
+    /* ------------------------------------------------------------------ *
+     *  Tasks
+     * ------------------------------------------------------------------ */
+    echo "\nTasks\n";
+
+    $tasks = $api('GET', '/tasks?assignee=&limit=50', ['token' => $owner['token']])['json'];
+    $ok('list carries envelope + status tallies', isset($tasks['items'], $tasks['total'], $tasks['statusCounts']));
+    $ok('seeded board is populated', ($tasks['total'] ?? 0) >= 6, "total {$tasks['total']}");
+
+    $mine = $api('GET', '/tasks?assignee=me', ['token' => $owner['token']])['json'];
+    $ok('"mine" scope narrows the board', ($mine['total'] ?? 99) < ($tasks['total'] ?? 0), "{$mine['total']} of {$tasks['total']}");
+
+    $newTask = $api('POST', '/tasks', ['token' => $owner['token'], 'body' => [
+        'title' => 'Smoke task', 'priority' => 'high', 'assignee_id' => $owner['user']['id'],
+    ]]);
+    $taskId = $newTask['json']['item']['id'] ?? null;
+    $ok('task created', $newTask['status'] === 201 && $taskId);
+
+    $doneTask = $api('PATCH', "/tasks/{$taskId}", ['token' => $owner['token'], 'body' => ['status' => 'done']]);
+    $ok('done stamps completed_at', !empty($doneTask['json']['item']['completed_at']));
+    $reopened = $api('PATCH', "/tasks/{$taskId}", ['token' => $owner['token'], 'body' => ['status' => 'todo']]);
+    $ok('reopening clears completed_at', empty($reopened['json']['item']['completed_at']));
+
+    $ok(
+        'assignee must be on the team',
+        $api('POST', '/tasks', ['token' => $owner['token'], 'body' => ['title' => 'x', 'assignee_id' => 'usr_elsewhere']])['status'] === 422
+    );
+    $ok('staff own their task list', $api('POST', '/tasks', ['token' => $staff['token'], 'body' => ['title' => 'Floor task']])['status'] === 201);
+    $ok('viewer cannot create tasks', $api('POST', '/tasks', ['token' => $viewer['token'], 'body' => ['title' => 'no']])['status'] === 403);
+    $ok('task export gated on export_reports', $api('GET', '/tasks/export', ['token' => $viewer['token']])['status'] === 403);
+    $api('DELETE', "/tasks/{$taskId}", ['token' => $owner['token']]);
+    $ok('task deleted', ($api('GET', '/tasks?q=' . urlencode('Smoke task'), ['token' => $owner['token']])['json']['total'] ?? -1) === 0);
+
+    /* ------------------------------------------------------------------ *
+     *  Payments — settlements + bank payouts
+     * ------------------------------------------------------------------ */
+    echo "\nPayments\n";
+
+    $settle = $api('GET', '/payments/settlements?limit=5', ['token' => $owner['token']])['json'];
+    $ok('settlements list with a money summary', isset($settle['items'], $settle['summary']['settled_amount'], $settle['summary']['pending_count']));
+
+    $payouts = $api('GET', '/payments/payouts', ['token' => $owner['token']])['json'];
+    $ok('seeded bank credits present', count($payouts['items'] ?? []) >= 3, count($payouts['items'] ?? []) . ' payouts');
+
+    $unrec = null;
+    foreach ($payouts['items'] as $p) {
+        if ($p['status'] === 'unreconciled') {
+            $unrec = $p;
+            break;
+        }
+    }
+    $reconciled = $api('POST', "/payments/payouts/{$unrec['id']}/reconcile", ['token' => $owner['token']])['json']['item'] ?? [];
+    $ok(
+        'reconcile settles into matched | short | over',
+        in_array($reconciled['status'] ?? '', ['matched', 'short', 'over'], true),
+        ($reconciled['status'] ?? 'null') . ', variance ' . ($reconciled['variance'] ?? 'null')
+    );
+    $ok('reconcile records the matched window', isset($reconciled['matched_amount'], $reconciled['matched_count']) && !empty($reconciled['reconciled_at']));
+
+    /* The whole point of the module: a short payout is money the marketplace
+       owes, so it must stay visibly distinguishable rather than round away. */
+    $shortPayout = null;
+    foreach ($api('GET', '/payments/payouts', ['token' => $owner['token']])['json']['items'] as $p) {
+        if ($p['status'] === 'unreconciled') {
+            $r = $api('POST', "/payments/payouts/{$p['id']}/reconcile", ['token' => $owner['token']])['json']['item'];
+            if (($r['status'] ?? '') === 'short') {
+                $shortPayout = $r;
+            }
+        }
+    }
+    $ok(
+        'a deliberately light credit is flagged short',
+        $shortPayout !== null && $shortPayout['variance'] < 0,
+        $shortPayout ? "variance {$shortPayout['variance']}" : 'none flagged'
+    );
+
+    $logged = $api('POST', '/payments/payouts', ['token' => $owner['token'], 'body' => ['amount' => 5000, 'credited_on' => date('Y-m-d'), 'reference' => 'SMOKE1']]);
+    $ok('payout logged as unreconciled', $logged['status'] === 201 && ($logged['json']['item']['status'] ?? '') === 'unreconciled');
+    $ok('negative credit rejected', $api('POST', '/payments/payouts', ['token' => $owner['token'], 'body' => ['amount' => -1, 'credited_on' => date('Y-m-d')]])['status'] === 422);
+    $ok('viewer cannot log a credit', $api('POST', '/payments/payouts', ['token' => $viewer['token'], 'body' => ['amount' => 1, 'credited_on' => date('Y-m-d')]])['status'] === 403);
+    $ok('unreconciled payout deletable', $api('DELETE', "/payments/payouts/{$logged['json']['item']['id']}", ['token' => $owner['token']])['status'] === 200);
+    $ok('reconciled payout is not deletable', $api('DELETE', "/payments/payouts/{$unrec['id']}", ['token' => $owner['token']])['status'] === 409);
+
+    /* ------------------------------------------------------------------ *
+     *  Catalogs + variants
+     * ------------------------------------------------------------------ */
+    echo "\nCatalogs\n";
+
+    $catalogs = $api('GET', '/catalogs', ['token' => $owner['token']])['json'];
+    $ok('catalog list', count($catalogs['items'] ?? []) >= 3);
+    $quality = array_column($catalogs['items'], 'quality');
+    $ok('quality ring scores 0-100', $quality && min($quality) >= 0 && max($quality) <= 100, implode('/', $quality));
+    $ok('quality separates a complete listing from a bare one', count(array_unique($quality)) > 1, implode('/', $quality));
+    $ok('variant + linked counts derived', isset($catalogs['items'][0]['variant_count'], $catalogs['items'][0]['linked_count']));
+
+    $catDetail = $api('GET', "/catalogs/{$catalogs['items'][0]['id']}", ['token' => $owner['token']]);
+    $ok('detail returns catalog + its variants', isset($catDetail['json']['catalog'], $catDetail['json']['variants']));
+
+    $madeCat = $api('POST', '/catalogs', ['token' => $owner['token'], 'body' => ['name' => 'Smoke catalog', 'catalog_ref' => 'SMOKE-1']]);
+    $catId = $madeCat['json']['item']['id'] ?? null;
+    $ok('catalog created', $madeCat['status'] === 201 && $catId);
+    $ok('duplicate catalog_ref refused', $api('POST', '/catalogs', ['token' => $owner['token'], 'body' => ['name' => 'dupe', 'catalog_ref' => 'SMOKE-1']])['status'] === 409);
+
+    $madeVar = $api('POST', "/catalogs/{$catId}/variants", ['token' => $owner['token'], 'body' => ['sku' => 'SMOKE-1-M', 'size' => 'M', 'price' => 499]]);
+    $varId = $madeVar['json']['item']['id'] ?? null;
+    $ok('variant added', $madeVar['status'] === 201 && $varId);
+    $ok('duplicate variant sku refused', $api('POST', "/catalogs/{$catId}/variants", ['token' => $owner['token'], 'body' => ['sku' => 'SMOKE-1-M']])['status'] === 409);
+
+    $someProduct = $api('GET', '/products?limit=1', ['token' => $owner['token']])['json']['items'][0];
+    $linked = $api('PATCH', "/catalogs/{$catId}/variants/{$varId}", ['token' => $owner['token'], 'body' => ['product_id' => $someProduct['id']]]);
+    $ok('variant links to an internal SKU', ($linked['json']['item']['product_id'] ?? null) === $someProduct['id']);
+    $ok('unknown product refused', $api('PATCH', "/catalogs/{$catId}/variants/{$varId}", ['token' => $owner['token'], 'body' => ['product_id' => 'prd_nope']])['status'] === 422);
+    $ok('staff cannot touch the catalogue', $api('POST', '/catalogs', ['token' => $staff['token'], 'body' => ['name' => 'x', 'catalog_ref' => 'SMOKE-2']])['status'] === 403);
+    $ok('catalog delete cascades its variants', $api('DELETE', "/catalogs/{$catId}", ['token' => $owner['token']])['status'] === 200);
+
+    /* ------------------------------------------------------------------ *
+     *  Mapping — fuzzy match, then retroactive back-fill
+     * ------------------------------------------------------------------ */
+    echo "\nMapping\n";
+
+    $scan = $api('POST', '/mapping/scan', ['token' => $owner['token']]);
+    $ok('scan reads the order book', $scan['status'] === 200 && isset($scan['json']['found']));
+    $ok('scan finds the unmapped SKUs', ($scan['json']['found'] ?? 0) >= 5, "found {$scan['json']['found']}");
+
+    $mapping = $api('GET', '/mapping', ['token' => $owner['token']])['json'];
+    $needs = array_values(array_filter($mapping['items'], static fn ($m) => $m['status'] === 'needs_mapping'));
+    $ok('unmapped SKUs listed with a seen count', count($needs) >= 5 && ($needs[0]['seen_count'] ?? 0) > 0);
+
+    $suggested = array_values(array_filter($needs, static fn ($m) => !empty($m['suggestion'])));
+    $ok('fuzzy matcher proposes a product', count($suggested) >= 4, count($suggested) . ' of ' . count($needs));
+    $ok(
+        'case + punctuation differences score a perfect match',
+        ($suggested[0]['suggestion']['score'] ?? 0) === 100,
+        "{$suggested[0]['marketplace_sku']} -> {$suggested[0]['suggestion']['sku']}"
+    );
+    $ok('a genuinely unknown SKU gets no suggestion', count(array_filter($needs, static fn ($m) => empty($m['suggestion']))) >= 1);
+
+    /* Accepting is what makes historical orders profitable rather than gross-only. */
+    $target = $suggested[0];
+    $accepted = $api('POST', "/mapping/{$target['id']}/accept", ['token' => $owner['token'], 'body' => ['product_id' => $target['suggestion']['product_id']]]);
+    $ok('accept back-fills historical orders', ($accepted['json']['orders_filled'] ?? 0) > 0, "{$accepted['json']['orders_filled']} lines");
+    $ok('accepted SKU is now mapped', ($accepted['json']['item']['status'] ?? '') === 'mapped');
+
+    $backfilled = $api('GET', '/orders?q=' . urlencode($target['marketplace_sku']), ['token' => $owner['token']])['json']['items'];
+    $allLinked = array_reduce($backfilled, static fn ($acc, $o) => $acc && !empty($o['product_id']), true);
+    $ok('every order line on that SKU now resolves to a product', $backfilled && $allLinked, count($backfilled) . ' lines');
+
+    $stillOpen = array_values(array_filter(
+        $api('GET', '/mapping', ['token' => $owner['token']])['json']['items'],
+        static fn ($m) => $m['status'] === 'needs_mapping'
+    ));
+    $ok('ignore removes a SKU from the queue', $api('POST', "/mapping/{$stillOpen[0]['id']}/ignore", ['token' => $owner['token']])['status'] === 200);
+    $ok('staff cannot rewrite the mapping', $api('POST', '/mapping/scan', ['token' => $staff['token']])['status'] === 403);
+
+    /* ------------------------------------------------------------------ *
+     *  Seller insights
+     * ------------------------------------------------------------------ */
+    echo "\nSeller insights\n";
+
+    foreach ([7, 30, 90] as $window) {
+        $ok("insights answer for {$window}d", ($api('GET', "/insights?days={$window}", ['token' => $owner['token']])['json']['days'] ?? 0) === $window);
+    }
+    $insights = $api('GET', '/insights?days=30', ['token' => $owner['token']])['json'];
+    $ok('every KPI carries value + prior + delta', isset($insights['kpis']['profit']['value'], $insights['kpis']['profit']['prev'], $insights['kpis']['profit']['delta']));
+    $ok('daily trend returned', is_array($insights['trend'] ?? null) && count($insights['trend']) > 0);
+    $ok('best and worst SKUs ranked correctly', ($insights['worst_skus'][0]['profit'] ?? 0) <= ($insights['top_skus'][0]['profit'] ?? 0));
+    $ok('concentration risk computed', ($insights['concentration']['top5_share'] ?? -1) >= 0);
+    $ok('an out-of-range window falls back to 30d', ($api('GET', '/insights?days=999', ['token' => $owner['token']])['json']['days'] ?? 0) === 30);
+
+    /* Insights must not fork the profit definition — the same window has to
+       produce the same rupees as the P&L engine the rest of the app reports
+       against. Compared over insights' own explicit range rather than
+       ?days=30, because the two modules bound a "30 day" window differently
+       on purpose: PnlController/dashboard run from daysAgo(30) with the
+       boundary date falling in both the current and previous window, while
+       InsightService::windows() uses daysAgo($days - 1) so the window is 30
+       distinct dates and the prior one shares none of them. Passing the dates
+       explicitly isolates the economics, which is the thing that must agree. */
+    $pnlSame = $api(
+        'GET',
+        '/pnl/summary?from=' . $insights['range']['from'] . '&to=' . $insights['range']['to'],
+        ['token' => $owner['token']]
+    )['json'];
+    $pnlProfit = $pnlSame['summary']['profit'] ?? null;
+    $ok(
+        'insights profit matches the P&L engine over the same dates',
+        $pnlProfit !== null && abs((float) $insights['kpis']['profit']['value'] - (float) $pnlProfit) < 1.0,
+        'insights ' . $insights['kpis']['profit']['value'] . ' vs pnl ' . var_export($pnlProfit, true)
+    );
+
+    /* ------------------------------------------------------------------ *
+     *  AI manager
+     * ------------------------------------------------------------------ */
+    echo "\nAI manager\n";
+
+    $asked = $api('POST', '/ai/ask', ['token' => $owner['token'], 'body' => ['question' => 'Which SKUs are losing me money?']]);
+    $ok('ask answers', $asked['status'] === 201 && !empty($asked['json']['message']['content'] ?? null));
+    $thread = $asked['json']['thread'];
+    $ok('a titled thread is opened', !empty($thread['id']) && !empty($thread['title']));
+
+    $snapshot = $asked['json']['message']['snapshot'] ?? null;
+    $snapshot = is_string($snapshot) ? json_decode($snapshot, true) : $snapshot;
+    $ok('the answer stores the snapshot it was grounded in', is_array($snapshot) && count($snapshot) > 0);
+
+    /* The grounding claim itself: the answer must name a SKU that is genuinely
+       loss-making in this workspace, not a plausible-sounding invention. */
+    $answerText = $asked['json']['message']['content'];
+    $citesReal = false;
+    foreach ($insights['worst_skus'] as $w) {
+        if (!empty($w['sku']) && str_contains($answerText, $w['sku'])) {
+            $citesReal = true;
+            break;
+        }
+    }
+    $ok('the answer cites a real loss-making SKU', $citesReal, substr($answerText, 0, 90));
+
+    $followUp = $api('POST', '/ai/ask', ['token' => $owner['token'], 'body' => ['question' => 'What should I restock?', 'thread_id' => $thread['id']]]);
+    $ok('a follow-up stays in the same thread', ($followUp['json']['thread']['id'] ?? '') === $thread['id']);
+
+    $transcript = $api('GET', "/ai/threads/{$thread['id']}", ['token' => $owner['token']])['json'];
+    $ok('both turns are stored', count($transcript['messages'] ?? []) === 4);
+    $ok('roles alternate user then assistant', ($transcript['messages'][0]['role'] ?? '') === 'user' && ($transcript['messages'][1]['role'] ?? '') === 'assistant');
+    $ok('an empty question is refused', $api('POST', '/ai/ask', ['token' => $owner['token'], 'body' => ['question' => '   ']])['status'] === 422);
+    $ok('staff may ask', $api('POST', '/ai/ask', ['token' => $staff['token'], 'body' => ['question' => 'how is profit?']])['status'] === 201);
+    $ok('viewer has no AI access', $api('POST', '/ai/ask', ['token' => $viewer['token'], 'body' => ['question' => 'hello']])['status'] === 403);
+    $ok('thread deletes', $api('DELETE', "/ai/threads/{$thread['id']}", ['token' => $owner['token']])['status'] === 200);
+
+    /* ------------------------------------------------------------------ *
+     *  Workspace isolation across the new tables
+     * ------------------------------------------------------------------ */
+    echo "\nModule isolation\n";
+
+    $keepTask = $api('POST', '/tasks', ['token' => $owner['token'], 'body' => ['title' => 'Isolation probe']])['json']['item']['id'];
+    $keepCat = $api('POST', '/catalogs', ['token' => $owner['token'], 'body' => ['name' => 'Iso cat', 'catalog_ref' => 'ISO-1']])['json']['item']['id'];
+
+    $stranger = $api('POST', '/auth/register', ['body' => [
+        'name' => 'Stranger', 'email' => 'stranger@zz.test', 'password' => 'demo1234', 'business_name' => 'Stranger Co',
+    ]])['json'];
+
+    /* The setup gate closes every module until the wizard is done, so it has to
+       be completed here — otherwise the checks below would pass on a 403 rather
+       than on real isolation, which is the failure mode that hides a leak. */
+    $strangerSetup = $api('POST', '/workspace/setup', ['token' => $stranger['token'], 'body' => [
+        'business_name' => 'Stranger Co', 'legal_name' => 'Stranger Co Pvt Ltd', 'city' => 'Surat', 'state' => 'Gujarat',
+        'marketplaces' => ['meesho'], 'est_fee_rate' => 0.22, 'low_stock_default' => 5,
+        'return_window_days' => 15, 'claim_window_days' => 30, 'settle_wait_days' => 10, 'cover_days_target' => 21,
+    ]]);
+    $ok('a second workspace finishes setup', $strangerSetup['status'] === 200);
+
+    $ok('it sees no tasks', ($api('GET', '/tasks', ['token' => $stranger['token']])['json']['total'] ?? -1) === 0);
+    $ok('it sees no catalogs', count($api('GET', '/catalogs', ['token' => $stranger['token']])['json']['items'] ?? [1]) === 0);
+    $ok('it sees no payouts', count($api('GET', '/payments/payouts', ['token' => $stranger['token']])['json']['items'] ?? [1]) === 0);
+    $ok('it sees no mappings', count($api('GET', '/mapping', ['token' => $stranger['token']])['json']['items'] ?? [1]) === 0);
+    $ok('its insights are zeroed', ((float) ($api('GET', '/insights?days=30', ['token' => $stranger['token']])['json']['kpis']['orders']['value'] ?? -1)) === 0.0);
+    $ok('it cannot edit another workspace task', $api('PATCH', "/tasks/{$keepTask}", ['token' => $stranger['token'], 'body' => ['title' => 'hijack']])['status'] === 404);
+    $ok('it cannot read another workspace catalog', $api('GET', "/catalogs/{$keepCat}", ['token' => $stranger['token']])['status'] === 404);
+    $ok('the original rows are untouched', ($api('GET', '/tasks?q=' . urlencode('Isolation probe'), ['token' => $owner['token']])['json']['total'] ?? 0) === 1);
+
     echo "\n{$passed} passed, {$failed} failed\n";
     if ($failures) {
         echo "Failed: " . implode('; ', $failures) . "\n";

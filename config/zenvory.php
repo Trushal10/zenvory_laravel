@@ -22,6 +22,15 @@ return [
         'expiry' => env('JWT_EXPIRY', '7d'),
     ],
 
+    /* AI manager. The feature works with no key at all — AiGroundingService answers
+       from the same data snapshot using its built-in analyst. Setting a key upgrades
+       the answer to Claude, grounded in that identical snapshot, so the numbers a
+       seller sees under "What it sees" are the numbers either path reasoned over. */
+    'ai' => [
+        'key' => env('ANTHROPIC_API_KEY'),
+        'model' => env('ANTHROPIC_MODEL', 'claude-opus-5'),
+    ],
+
     'plans' => [
         'free' => ['label' => 'Free', 'skuLimit' => 30, 'price' => 0, 'seats' => 2],
         'growth' => ['label' => 'Growth', 'skuLimit' => 500, 'price' => 499, 'seats' => 5],
@@ -45,10 +54,13 @@ return [
     /* Role -> permission matrix. Enforced server-side, mirrored in the client
        for UI gating only — a forged client still gets 403. */
     'permissions' => [
-        'owner' => ['view', 'import_data', 'manage_products', 'adjust_stock', 'manage_orders', 'manage_returns', 'manage_claims', 'manage_jobworks', 'export_reports', 'manage_team', 'manage_settings', 'manage_billing'],
-        'admin' => ['view', 'import_data', 'manage_products', 'adjust_stock', 'manage_orders', 'manage_returns', 'manage_claims', 'manage_jobworks', 'export_reports', 'manage_team', 'manage_settings'],
-        'manager' => ['view', 'import_data', 'manage_products', 'adjust_stock', 'manage_orders', 'manage_returns', 'manage_claims', 'manage_jobworks', 'export_reports'],
-        'staff' => ['view', 'adjust_stock', 'manage_returns', 'manage_claims'],
+        'owner' => ['view', 'import_data', 'manage_products', 'adjust_stock', 'manage_orders', 'manage_returns', 'manage_claims', 'manage_jobworks', 'manage_catalogs', 'manage_mapping', 'manage_tasks', 'use_ai', 'export_reports', 'manage_team', 'manage_settings', 'manage_billing'],
+        'admin' => ['view', 'import_data', 'manage_products', 'adjust_stock', 'manage_orders', 'manage_returns', 'manage_claims', 'manage_jobworks', 'manage_catalogs', 'manage_mapping', 'manage_tasks', 'use_ai', 'export_reports', 'manage_team', 'manage_settings'],
+        'manager' => ['view', 'import_data', 'manage_products', 'adjust_stock', 'manage_orders', 'manage_returns', 'manage_claims', 'manage_jobworks', 'manage_catalogs', 'manage_mapping', 'manage_tasks', 'use_ai', 'export_reports'],
+        /* Staff work the floor: they receive returns and adjust stock, and they
+           own their task list and can ask the AI manager — but the catalogue,
+           mapping and imports stay with a manager. */
+        'staff' => ['view', 'adjust_stock', 'manage_returns', 'manage_claims', 'manage_tasks', 'use_ai'],
         'viewer' => ['view'],
     ],
 ];

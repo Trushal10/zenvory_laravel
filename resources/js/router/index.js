@@ -31,6 +31,12 @@ import Alerts from '../pages/Alerts.vue';
 import Team from '../pages/Team.vue';
 import SettingsPage from '../pages/Settings.vue';
 import SetupWizard from '../pages/SetupWizard.vue';
+import Insights from '../pages/Insights.vue';
+import AiManager from '../pages/AiManager.vue';
+import Catalogs from '../pages/Catalogs.vue';
+import Mapping from '../pages/Mapping.vue';
+import Payments from '../pages/Payments.vue';
+import Tasks from '../pages/Tasks.vue';
 
 /* The label cropper pulls in pdfjs-dist, pdf-lib and jszip — together far larger
    than the rest of the app. Lazy so none of that weight reaches a visitor who
@@ -87,11 +93,17 @@ const routes = [
     component: AdminShell,
     children: [
       { path: '', component: Dashboard },
+      { path: 'insights', component: Insights },
+      { path: 'ai', component: AiManager },
+      { path: 'catalogs', component: Catalogs },
+      { path: 'mapping', component: Mapping },
       { path: 'orders', component: Orders },
       { path: 'returns', component: Returns },
       { path: 'claims', component: Claims },
+      { path: 'tasks', component: Tasks },
       { path: 'inventory', component: Inventory },
       { path: 'jobworks', component: Jobworks },
+      { path: 'payments', component: Payments },
       { path: 'pnl', component: Pnl },
       { path: 'import', component: ImportCenter },
       { path: 'reports', component: Reports },
