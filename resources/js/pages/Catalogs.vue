@@ -312,7 +312,7 @@ async function saveCatalog() {
     <PageHead
       eyebrow="Listings"
       title="Catalogs"
-      sub="Your marketplace listings and their variants — and how much of each one is actually finished."
+      sub="Your marketplace listings and their variants — and how much of each one is actually finished. Link a variant to an internal SKU and orders carrying that variant's code import against the real product, with its real cost price."
     >
       <template #actions>
         <Button v-if="can('export_reports')" kind="ghost" :icon="Download" @click="exportCsv">Export</Button>

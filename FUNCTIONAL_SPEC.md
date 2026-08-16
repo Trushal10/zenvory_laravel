@@ -72,7 +72,16 @@ Three report kinds: **orders**, **payments**, **returns**. The pipeline is *stag
 1. **Stage** (`POST /uploads`): file parsed (CSV or Excel); headers auto-mapped with a fuzzy dictionary of real marketplace column names (e.g. `Sub Order No`, `supplier_price`, `Final Settlement Amount`, `Courier Return AWB`). Missing required columns → 422 with the headers found. Row-level validation collects line-numbered errors (bad dates, missing SKU, non-numeric amounts) without failing the file.
 2. **Preview**: the client shows the column mapping, first 8 normalized rows, and skipped-row reasons. Nothing has touched the ledger yet.
 3. **Commit** (`POST /uploads/:id/commit`), one transaction:
-   - **Orders**: upsert by `sub_order_id`. New SKUs are auto-created (flagged `auto_created`, zero cost) within the plan cap. Ships deduct stock via movements exactly once per order.
+   - **Orders**: upsert by `sub_order_id`. Ships deduct stock via movements exactly once per order.
+
+     **SKU resolution** (`ImporterService::ensureProduct`) runs in four steps, and the order is load-bearing:
+
+     1. Exact match on `products.sku` — the seller's own SKU is the direct answer.
+     2. A correspondence the seller has already **declared**: an accepted row in `sku_mappings` (status `mapped`), else a linked `catalog_variants.sku`. A mapping outranks a variant, because it is a decision made about order lines rather than a fact recorded about a listing. The same SKU linked to two *different* products across two catalogs is ambiguous and resolves to neither.
+     3. Auto-create, flagged `auto_created` with zero cost, within the plan cap.
+     4. `NULL` at the cap — the order still imports, unlinked, and a plan-limit alert is raised.
+
+     Step 2 is what makes Mapping and Catalogs hold. Without it, accepting a mapping back-filled history but the next import of the same marketplace SKU auto-created a second zero-cost product beside the one it had just been mapped to, and a linked catalog variant did nothing at all.
    - **Payments**: matched by `sub_order_id`; sets settlement amount/date, flips `payment_status` to `settled`. Unmatched rows are counted and flagged (orphan settlements).
    - **Returns**: upsert by `sub_order_id`+AWB; links to the order when found and flips its status to `return`/`rto`.
    - Reconciliation runs automatically after commit; the response includes what it flagged.

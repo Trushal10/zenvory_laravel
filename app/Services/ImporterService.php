@@ -491,8 +491,25 @@ class ImporterService
 
     /**
      * Resolve (or auto-create) the product for an order line.
-     * Returns null when the plan's SKU cap is reached — the order still imports,
-     * unlinked, and the caller raises a plan_limit alert.
+     *
+     * The order the four steps run in is the whole design:
+     *
+     *   1. products.sku, exact — the seller's own SKU is the direct answer and
+     *      nothing may override it.
+     *   2. A correspondence the seller has already DECLARED, in Mapping or in
+     *      Catalogs. See declaredProduct().
+     *   3. Auto-create, within the plan's SKU cap.
+     *   4. null at the cap — the order still imports, unlinked, and the caller
+     *      raises a plan_limit alert.
+     *
+     * Step 2 used to be missing, and its absence quietly undid the two modules
+     * that exist to state these correspondences. Accepting a mapping back-filled
+     * the orders already on the books, but the next import of the same
+     * marketplace SKU found no product by that name and auto-created a SECOND,
+     * zero-cost product beside the one it had just been mapped to — so the
+     * decision held for history and was reversed for everything after it. A
+     * linked catalog variant did nothing at all: catalog_variants was read by
+     * no code outside the Catalogs screen.
      */
     private static function ensureProduct($ws, array $row, array &$cache)
     {
@@ -501,6 +518,10 @@ class ImporterService
         }
 
         $p = DB::selectOne('SELECT * FROM products WHERE workspace_id = ? AND sku = ?', [$ws->id, $row['sku']]);
+
+        if (!$p) {
+            $p = self::declaredProduct($ws->id, (string) $row['sku']);
+        }
 
         if (!$p) {
             $count = (int) DB::selectOne('SELECT COUNT(*) AS n FROM products WHERE workspace_id = ?', [$ws->id])->n;
@@ -524,6 +545,75 @@ class ImporterService
         $cache[$row['sku']] = $p;
 
         return $p;
+    }
+
+    /**
+     * A product the seller has already said this marketplace SKU belongs to.
+     *
+     * Two sources, both of them explicit human decisions rather than guesses —
+     * this method never scores, never fuzzy-matches and never invents a link.
+     * SkuMatchService does the guessing, on the Mapping screen, where a person
+     * confirms it; by the time a row reaches here the answer is already known.
+     *
+     * ── ORDER ───────────────────────────────────────────────────────────────
+     * An accepted SKU mapping wins over a catalog variant. Both are the seller
+     * speaking, but a mapping is a decision made ABOUT ORDER LINES — the row
+     * only exists because this SKU turned up on orders and somebody sat down and
+     * resolved it — whereas a variant link is a fact recorded about a listing.
+     * When the two disagree, the one made in front of the order book is the one
+     * to trust. In practice they agree; this decides the case where they do not.
+     *
+     * ── AMBIGUITY ───────────────────────────────────────────────────────────
+     * catalog_variants is unique on (catalog_id, sku), NOT on (workspace_id,
+     * sku) — the same marketplace SKU may legitimately sit in two listings, and
+     * nothing stops those two variants pointing at different products. Resolving
+     * that by picking a row would put a cost price on an order on the strength
+     * of which catalog happened to sort first. Two distinct products means the
+     * seller has not actually declared anything, so this returns null and lets
+     * the line fall through to auto-create, where Mapping can pick it up.
+     *
+     * ── ARCHIVED PRODUCTS ───────────────────────────────────────────────────
+     * Deliberately allowed, unlike SkuMatchService::suggestMany() which offers
+     * only active products. That rule stops a SUGGESTION resurrecting a retired
+     * SKU; this is an existing link the seller made on purpose, and an order for
+     * a discontinued design is better costed against the real product than
+     * against a fresh zero-cost duplicate of it.
+     */
+    private static function declaredProduct(string $wsId, string $sku)
+    {
+        if ($sku === '') {
+            return null;
+        }
+
+        /* 1. An accepted mapping. Unique on (workspace_id, marketplace_sku), so
+              there is at most one, and `status = 'mapped'` excludes the rows
+              still waiting for a decision and the ones told to stop asking. */
+        $mapped = DB::selectOne(
+            "SELECT p.* FROM sku_mappings m
+               JOIN products p ON p.id = m.product_id
+              WHERE m.workspace_id = ? AND m.marketplace_sku = ? AND m.status = 'mapped'",
+            [$wsId, $sku]
+        );
+
+        if ($mapped) {
+            return $mapped;
+        }
+
+        /* 2. A linked catalog variant — one product, or nothing. */
+        $linked = DB::select(
+            'SELECT DISTINCT v.product_id FROM catalog_variants v
+              WHERE v.workspace_id = ? AND v.sku = ? AND v.product_id IS NOT NULL',
+            [$wsId, $sku]
+        );
+
+        if (count($linked) !== 1) {
+            return null; // 0 = never declared, 2+ = declared two different ways
+        }
+
+        return DB::selectOne(
+            'SELECT * FROM products WHERE id = ? AND workspace_id = ?',
+            [$linked[0]->product_id, $wsId]
+        );
     }
 
     public static function commit($ws, $user, string $uploadId): array

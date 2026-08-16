@@ -178,7 +178,7 @@ const scoreTone = (s) => (s >= 100 ? 'good' : s >= 80 ? 'info' : 'warn');
     <PageHead
       eyebrow="Listings"
       title="Mapping"
-      sub="Marketplaces mangle your SKUs. Point each one at the right product and Zenvory back-fills every past order behind it, so old months finally get their cost price."
+      sub="Marketplaces mangle your SKUs. Point each one at the right product and Zenvory back-fills every past order behind it — and every future import of that SKU links straight to the same product, so old months get their cost price and new ones keep it."
     >
       <template #actions>
         <Button v-if="can('export_reports')" kind="ghost" :icon="Download" @click="exportCsv">Export</Button>
