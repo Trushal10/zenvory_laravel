@@ -34,12 +34,18 @@
  * 5. Auth is live in the app: "Start free" routes to /register and the nav
  *    login link to /login. Genuine "talk to us" actions still go to /contact.
  *
- * 6. PLACEHOLDER: the WhatsApp number below is not a real line. Replace both
- *    occurrences (footer.whatsapp.href, contact.channels) before launch.
+ * 6. CONTACT DETAILS ARE NOT WORDS. The WhatsApp number and support address are
+ *    deployment configuration, not copy: they arrive from config/zenvory.php
+ *    through lib/site.js. This file imports them so a channel's prose can name
+ *    the address, but it never declares one. An unset WhatsApp number is a real
+ *    state — `hasWhatsApp` is false and every WhatsApp route is hidden — which
+ *    is why the placeholder that used to sit here, with a comment asking
+ *    somebody to remember to change it, is gone.
  */
 
-const WHATSAPP_HREF = 'https://wa.me/919000000000'; // placeholder — replace before launch
-const SUPPORT_EMAIL = 'support@zenvory.in';
+import { SITE, emailHref, hasWhatsApp, whatsappHref } from './site';
+
+const SUPPORT_EMAIL = SITE.email;
 
 export const CONTENT = {
   /* ───────────────────────────────────────────────────────────── brand ── */
@@ -359,6 +365,20 @@ export const CONTENT = {
       'Every module is on every plan, including the free one — plans differ only in how many SKUs you carry and how many people log in.',
     note:
       'Monthly billing. Cancel anytime. Prices are exclusive of GST, and a GST invoice is issued for every payment. There is no setup fee, no per-order charge and no charge on recovered money.',
+
+    /* Three strings the components used to declare for themselves, each with a
+       comment saying it had been "reported upstream". This is upstream. */
+    popularBadge: 'Most popular',
+    // Free carries an empty `period`, and "₹0" with nothing after it reads as a
+    // trial about to end. This is what goes in its place.
+    freePeriod: 'forever',
+    // The heading over the plan questions on /pricing. The home page's FAQ has
+    // its own title; this one is about picking a plan, not about the product.
+    faqHead: {
+      title: 'What sellers ask before they pick a plan.',
+      lede: 'Limits, switching, and what happens on the day you cross one.',
+    },
+
     plans: [
       {
         id: 'free',
@@ -520,7 +540,9 @@ export const CONTENT = {
   faq: {
     eyebrow: 'Questions',
     title: 'The five things sellers ask first.',
-    lede: 'If yours is not here, send it on WhatsApp — a person answers the same working day.',
+    lede: hasWhatsApp
+      ? 'If yours is not here, send it on WhatsApp — a person answers the same working day.'
+      : 'If yours is not here, send it from the contact page — a person answers within one working day.',
     items: [
       {
         q: 'Do I need marketplace API access?',
@@ -555,6 +577,33 @@ export const CONTENT = {
     secondary: { label: 'See pricing', to: '/pricing' },
   },
 
+  /* ────────────────────────────────────────────────────────── mobileCta ── */
+  /* The bar that docks to the bottom of a phone once the hero has scrolled
+     past. On desktop the nav's "Start free" is on screen the whole way down;
+     on a phone it lives behind a menu button, which on a page this long means
+     the primary action is out of reach for most of the scroll. */
+  mobileCta: {
+    label: 'Free for 30 SKUs. No card.',
+    primary: { label: 'Start free', to: '/register' },
+    secondary: { label: 'Pricing', to: '/pricing' },
+  },
+
+  /* ──────────────────────────────────────────────────────────── notFound ── */
+  notFound: {
+    code: '404',
+    title: 'That page is not on the shelf.',
+    lede: 'The link may be old, or the address may have a typo. Nothing is lost — here is everything that is actually here.',
+    primary: { label: 'Back to home', to: '/' },
+    // The four places a mistyped marketing URL is most likely to have been
+    // aiming for. A 404 that only offers "go home" makes the visitor start over.
+    links: [
+      { label: 'How it works', to: '/#how', hint: 'Three steps, from report file to reconciled month' },
+      { label: 'Pricing', to: '/pricing', hint: 'Four plans, every module on all of them' },
+      { label: 'Guides', to: '/guides', hint: 'Payment reports, claim windows, true per-piece cost' },
+      { label: 'Contact', to: '/contact', hint: 'A person replies within one working day' },
+    ],
+  },
+
   /* ──────────────────────────────────────────────────────────── footer ── */
   footer: {
     blurb:
@@ -569,30 +618,42 @@ export const CONTENT = {
           { label: 'Features', to: '/#features' },
           { label: 'Inside the app', to: '/#screens' },
           { label: 'Pricing', to: '/pricing' },
+          { label: 'Label cropper — free', to: '/tools/shipping-label-cropper' },
         ],
       },
       {
+        // These used to be four different labels pointing at the same bare
+        // /guides — a column of links that all did the same thing. They carry
+        // the topic filter now, so each one lands on what its label promises.
         title: 'Learn',
         links: [
           { label: 'All guides', to: '/guides' },
-          { label: 'Reading a payment report', to: '/guides' },
-          { label: 'Claim windows explained', to: '/guides' },
-          { label: 'Costing your SKUs', to: '/guides' },
+          { label: 'Payment reports', to: '/guides?topic=Payments' },
+          { label: 'Claim windows', to: '/guides?topic=Claims' },
+          { label: 'Returns and RTO', to: '/guides?topic=Returns' },
+          { label: 'Costing your SKUs', to: '/guides?topic=GST' },
         ],
       },
       {
+        // "Who it is for" pointed at /about, which is where "About Zenvory"
+        // already went. Replaced with the two destinations this column was
+        // missing — the questions block and the way back into an account.
         title: 'Company',
         links: [
           { label: 'About Zenvory', to: '/about' },
-          { label: 'Who it is for', to: '/about' },
           { label: 'Questions', to: '/#faq' },
           { label: 'Contact us', to: '/contact' },
+          { label: 'Log in', to: '/login' },
         ],
       },
     ],
-    whatsapp: { label: 'WhatsApp support', href: WHATSAPP_HREF },
-    email: { label: SUPPORT_EMAIL, href: `mailto:${SUPPORT_EMAIL}` },
-    legal: '© 2026 Zenvory',
+    // Filtered at render: an unconfigured WhatsApp line drops out rather than
+    // rendering a dead href. See lib/site.js.
+    contacts: [
+      hasWhatsApp ? { kind: 'whatsapp', label: 'WhatsApp support', href: whatsappHref } : null,
+      { kind: 'email', label: SUPPORT_EMAIL, href: emailHref },
+    ].filter(Boolean),
+    legal: `© ${new Date().getFullYear()} Zenvory`,
     madeFor: 'Built in India for sellers in Surat, Jaipur and Tiruppur.',
   },
 
@@ -602,6 +663,32 @@ export const CONTENT = {
     title: 'The sale is the easy part. We built Zenvory for everything that happens after it.',
     lede:
       'Post-sale operations for Indian marketplace sellers — reconciliation, returns, claims, stock and job work, in one place.',
+
+    /* The page's own section headings. About.vue used to declare these inline
+       with a note saying content.js "carries the prose but no section headings —
+       the headings below are structural and are reported upstream". They are
+       here now, so the page has no words of its own. */
+    sections: {
+      why: {
+        eyebrow: 'Why it exists',
+        title: 'A matching sheet, not a discipline problem.',
+      },
+      who: {
+        title: 'Three shops we kept on the desk.',
+        lede: 'Every screen was argued against one of these, and dropped when it did not help any of them.',
+      },
+      notFor: { title: 'What Zenvory is not' },
+      principles: {
+        eyebrow: 'How we work',
+        title: 'Four things that do not move.',
+        lede: 'Not a values page. Four decisions already built into the product, each one checkable on a screen.',
+      },
+      where: {
+        eyebrow: 'Where it comes from',
+        title: 'Built against three clusters, in their own hours.',
+      },
+    },
+
     why: [
       'Nobody in a textile cluster lacks discipline. They lack a matching sheet. Go into a two-person saree shop in Surat on a Tuesday. Orders are written in a register in blue pen. Returns are a stack of grey couriered bags near the door. The accountant gets a WhatsApp forward of a screenshot, once a week, sometimes twice. Everyone knows what shipped. Nobody can tell you what one piece actually paid after fees, because the payout arrives 15 to 20 days later as one lump sum against a few hundred sub-order IDs, and no human being is going to match those by hand at 10 at night.',
       'The information is not missing. It is all sitting in the report files the seller already downloads — the payment report, the order report, the returns report — spread across tens of thousands of rows in three files that were never meant to be read by a person. Meanwhile the software on offer is either an ERP built for a factory with a full-time ops team, or an accounting package built for a CA closing books at year end. Neither one tells a seller on a Tuesday which of last month’s 96 sub-orders never turned into money.',
@@ -655,8 +742,9 @@ export const CONTENT = {
           'You cannot type a stock figure into Zenvory, because a typed figure hides the mistake that made it wrong. Every number is the sum of movements — received, sold, returned to shelf, damaged, transferred between godowns — and you can open any figure and read the line that changed it, with the date and the person’s name on it.',
       },
     ],
-    where:
-      'Zenvory is built for the way sellers actually work in Surat, Jaipur and Tiruppur — saree and dress material, block-print and kurti, knits and kids-wear. That is where the report formats, the job-work lots, the godown habits and the return volumes we designed against come from. Support runs in Hindi, Gujarati, Tamil and English, on WhatsApp, in the hours you are actually at the shop.',
+    where: `Zenvory is built for the way sellers actually work in Surat, Jaipur and Tiruppur — saree and dress material, block-print and kurti, knits and kids-wear. That is where the report formats, the job-work lots, the godown habits and the return volumes we designed against come from. Support runs in Hindi, Gujarati, Tamil and English${
+      hasWhatsApp ? ', on WhatsApp' : ''
+    }, in the hours you are actually at the shop.`,
   },
 
   /* ──────────────────────────────────────────────────────────── guides ── */
@@ -713,6 +801,23 @@ export const CONTENT = {
         minutes: 7,
       },
     ],
+    /* The topic filter. It used to be an inert strip of labels with a comment
+       explaining that wiring fake filtering "would be a lie about what the page
+       does" — which was right about the lie and wrong about the fix: chips that
+       look like controls and ignore every click are the lie. They filter now,
+       so the label describes what pressing one does. */
+    filter: {
+      label: 'Filter guides by topic',
+      all: 'All',
+      // Shown when a topic has nothing in it yet. Reachable by URL — /guides
+      // ?topic=Stock survives a reload — so it has to be a real state.
+      empty: {
+        title: 'Nothing under that topic yet.',
+        body: 'It is on the list. Show every guide, or leave your address below and the next one reaches you the day it goes up.',
+        cta: 'Show all guides',
+      },
+    },
+
     signup: {
       title: 'One email per guide. Nothing else.',
       body:
@@ -720,6 +825,11 @@ export const CONTENT = {
       cta: 'Send me the guides',
       micro:
         'We use your address for the guides only. We do not sell or share it, and every email has a one-click unsubscribe.',
+      label: 'Email address',
+      placeholder: 'you@yourbusiness.in',
+      sending: 'Adding you…',
+      success: 'You are on the list. The next guide reaches you the day it goes up — nothing else will.',
+      error: 'That did not save. Check the address and try once more.',
     },
   },
 
@@ -727,8 +837,20 @@ export const CONTENT = {
   contact: {
     eyebrow: 'Contact',
     title: 'Ask us anything about your reports, your fees or your claims.',
-    lede:
-      'WhatsApp is answered the same working day, usually within 2 hours. This form is answered within 1 working day, by a person who has read your message.',
+    // Promising a WhatsApp reply where no WhatsApp line is configured is the
+    // one thing worse than not offering one — see lib/site.js.
+    lede: hasWhatsApp
+      ? 'WhatsApp is answered the same working day, usually within 2 hours. This form is answered within 1 working day, by a person who has read your message.'
+      : 'This form is answered within 1 working day, by a person who has read your message — not an autoresponder, and not a sales sequence.',
+
+    /* The page's own headings. Contact.vue used to carry these five strings
+       inline, which made it the one page on the site with words of its own. */
+    headings: {
+      form: 'Send us the details',
+      channels: 'Or reach us directly',
+      next: 'What happens next',
+      languages: 'Ask in whichever is easiest — we answer in all four.',
+    },
     form: {
       fields: [
         {
@@ -759,9 +881,13 @@ export const CONTENT = {
           id: 'whatsapp',
           label: 'WhatsApp number',
           type: 'tel',
-          placeholder: '10-digit number, without +91',
+          // Was "10-digit number, without +91", which asked the seller to edit a
+          // number they had just pasted from a contact card. Both the page and
+          // the server strip the country code themselves now — see lib/phone.js
+          // — so the placeholder shows the shape instead of setting a rule.
+          placeholder: '98765 43210',
           helper:
-            'The fastest way we can reach you. We will not add you to any group or broadcast list.',
+            'The fastest way we can reach you. Paste it however it is saved — +91 and spaces are fine. We will not add you to any group or broadcast list.',
           required: true,
         },
         {
@@ -802,27 +928,45 @@ export const CONTENT = {
           required: true,
         },
       ],
-      consent:
-        'By sending this you agree that we may reply on WhatsApp and email. We do not sell or share your details, and you are not added to any marketing list.',
+      consent: `By sending this you agree that we may reply ${
+        hasWhatsApp ? 'on WhatsApp and email' : 'by email'
+      }. We do not sell or share your details, and you are not added to any marketing list.`,
       submit: 'Send message',
-      success:
-        'Message received. A person will reply within 1 working day — check WhatsApp and email both. If it is urgent, send the same details on WhatsApp and we will pick it up today.',
+      sending: 'Sending…',
+      // The heading over the error summary. The individual sentences come from
+      // the field rules — client-side and server-side both, which now agree.
+      errorTitle: 'Check these before sending:',
+      successTitle: 'Message received.',
+      success: hasWhatsApp
+        ? 'A person will reply within 1 working day — check WhatsApp and email both. If it is urgent, send the same details on WhatsApp and we will pick it up today.'
+        : `A person will reply within 1 working day, to the email address you gave us. If it is urgent, write to ${SUPPORT_EMAIL} with the same details and we will pick it up today.`,
       error: `That did not send. Check the WhatsApp number and email fields and try once more. If it still fails, write to ${SUPPORT_EMAIL} with the same details and we will take it from there.`,
-    },
-    channels: [
-      {
-        kind: 'whatsapp',
-        title: 'WhatsApp',
-        body:
-          'The fastest route, and the same team that answers inside the app. Send a screenshot of the deduction you are arguing about and we will tell you which fee head it is. Monday to Saturday, 10:00 to 19:00 IST — messages sent on Sunday are answered Monday morning.',
-        href: WHATSAPP_HREF,
-        cta: 'Open WhatsApp',
+      // Offered beside the confirmation, because the most common thing a seller
+      // wants to do after asking a question is stop waiting and just try it.
+      afterSend: {
+        body: 'While you wait: run last month’s payment report through it yourself. Nothing to install, no card, and the account stays yours whether or not we ever speak.',
+        cta: 'Start free',
+        to: '/register',
       },
+    },
+    // A channel with no route is not a channel. Where a WhatsApp line is not
+    // configured the WhatsApp card drops out entirely and the walkthrough falls
+    // back to email — nothing here ever renders a link nobody answers.
+    channels: [
+      hasWhatsApp
+        ? {
+            kind: 'whatsapp',
+            title: 'WhatsApp',
+            body: `The fastest route, and the same team that answers inside the app. Send a screenshot of the deduction you are arguing about and we will tell you which fee head it is. ${SITE.hours} — messages sent on Sunday are answered Monday morning.`,
+            href: whatsappHref,
+            cta: 'Open WhatsApp',
+          }
+        : null,
       {
         kind: 'email',
         title: 'Email',
         body: `Best for anything with a file attached — a payment report we should look at, a mapping that failed, a GST invoice you need reissued. Write to ${SUPPORT_EMAIL} and you get a reply within 1 working day.`,
-        href: `mailto:${SUPPORT_EMAIL}`,
+        href: emailHref,
         cta: 'Write to us',
       },
       {
@@ -830,16 +974,17 @@ export const CONTENT = {
         title: 'Book a 20-minute walkthrough',
         body:
           'Bring last month’s payment report and we will import it on the call, on your screen, with your own numbers. You will see your net profit and your unsettled pile before the 20 minutes are up. Screen share on WhatsApp or Google Meet. No slides.',
-        href: WHATSAPP_HREF,
-        cta: 'Pick a time',
+        href: hasWhatsApp ? whatsappHref : emailHref,
+        cta: hasWhatsApp ? 'Pick a time' : 'Ask for a slot',
       },
-    ],
+    ].filter(Boolean),
     next: [
       {
         index: '01',
         title: 'We read it',
-        body:
-          'A person reads your message and replies within 1 working day, on WhatsApp and email both. If your question has a straight answer, you get the straight answer in that reply and nothing more.',
+        body: `A person reads your message and replies within 1 working day, ${
+          hasWhatsApp ? 'on WhatsApp and email both' : 'to the email address you gave us'
+        }. If your question has a straight answer, you get the straight answer in that reply and nothing more.`,
       },
       {
         index: '02',

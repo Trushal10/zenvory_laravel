@@ -1,6 +1,7 @@
 <script setup>
 import Nav from './Nav.vue';
 import Footer from './Footer.vue';
+import MobileCta from './MobileCta.vue';
 
 /**
  * The marketing frame. `marketing-scope` pins every themed CSS variable to its
@@ -25,5 +26,12 @@ import Footer from './Footer.vue';
     </main>
 
     <Footer />
+
+    <!-- Docks to the bottom of a phone once the hero has scrolled past, and
+         retires before the footer is reachable — see MobileCta.vue. It is
+         `fixed`, so it takes no space and the footer needs no allowance for it;
+         the component retiring near the document foot is what keeps the last
+         line of the footer clear rather than a spacer here. -->
+    <MobileCta />
   </div>
 </template>

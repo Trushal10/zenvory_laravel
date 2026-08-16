@@ -8,12 +8,16 @@ const linkClass =
 
 const headingClass = 'font-mono text-[11px] uppercase leading-none tracking-[0.18em] text-paper/45';
 
-const contacts = [
-  { ...CONTENT.footer.whatsapp, icon: MessageCircle },
-  { ...CONTENT.footer.email, icon: Mail },
-];
+/* CONTENT.footer.contacts is already filtered — an unconfigured WhatsApp line
+   is not in it, so nothing here renders a link nobody answers. See lib/site.js. */
+const ICONS = { whatsapp: MessageCircle, email: Mail };
+
+const contacts = CONTENT.footer.contacts.map((c) => ({ ...c, icon: ICONS[c.kind] || Mail }));
 
 const isExternal = (href) => href.startsWith('http');
+
+/* The footer's own links are internal routes; the topic-filtered guide links
+   carry a query string, which RouterLink takes as a path just fine. */
 </script>
 
 <template>

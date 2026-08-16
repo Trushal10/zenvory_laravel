@@ -15,13 +15,16 @@ import CTA from '../components/sections/CTA.vue';
 /* ------------------------------------------------------------------ *
  * ABOUT
  * The argument, the three shops it was built against, what it refuses to be,
- * the four commitments, and the clusters the formats came from. content.js
- * carries the prose but no section headings — the headings below are structural
- * and are reported upstream.
+ * the four commitments, and the clusters the formats came from.
+ *
+ * The section headings used to be written inline here, under a note saying
+ * content.js carried the prose but no headings and that they were "reported
+ * upstream". They live in content.js now (about.sections), so this page has no
+ * words of its own — which is the rule the rest of the site already follows.
  * ------------------------------------------------------------------ */
 
 const SITE = 'https://zenvory.in';
-const { eyebrow, title, lede, why, who, notFor, principles, where } = CONTENT.about;
+const { eyebrow, title, lede, why, who, notFor, principles, where, sections } = CONTENT.about;
 
 const LEAK_TONES = {
   gross: 'text-ink',
@@ -94,9 +97,9 @@ const clusterLabel = `Three clusters on one line: ${CLUSTERS.map((c) => c.place)
   <Section id="why" tone="paper">
     <div class="grid gap-12 lg:grid-cols-12 lg:gap-14">
       <div class="lg:col-span-7">
-        <Eyebrow>Why it exists</Eyebrow>
+        <Eyebrow>{{ sections.why.eyebrow }}</Eyebrow>
         <h2 class="mt-5 max-w-[20ch] font-display text-h2 font-semibold text-ink">
-          A matching sheet, not a discipline problem.
+          {{ sections.why.title }}
         </h2>
 
         <div class="mt-8 max-w-2xl space-y-6">
@@ -159,8 +162,8 @@ const clusterLabel = `Three clusters on one line: ${CLUSTERS.map((c) => c.place)
   <Section id="who" tone="paper">
     <SectionHead
       :eyebrow="CONTENT.useCases.eyebrow"
-      title="Three shops we kept on the desk."
-      lede="Every screen was argued against one of these, and dropped when it did not help any of them."
+      :title="sections.who.title"
+      :lede="sections.who.lede"
     />
 
     <ul class="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:gap-7">
@@ -187,7 +190,7 @@ const clusterLabel = `Three clusters on one line: ${CLUSTERS.map((c) => c.place)
         <Info :size="22" :stroke-width="1.75" aria-hidden="true" class="mt-px shrink-0 text-gold-700" />
         <div>
           <h3 class="font-mono text-[11px] uppercase leading-none tracking-[0.16em] text-gold-700">
-            What Zenvory is not
+            {{ sections.notFor.title }}
           </h3>
           <p class="mt-4 max-w-[68ch] text-[0.9375rem] leading-relaxed text-ink/80">
             <Ledgered :text="notFor" reformat />
@@ -200,9 +203,9 @@ const clusterLabel = `Three clusters on one line: ${CLUSTERS.map((c) => c.place)
   <!-- ── the four commitments, on ink ───────────────────────────── -->
   <Section id="principles" tone="ink">
     <SectionHead
-      eyebrow="How we work"
-      title="Four things that do not move."
-      lede="Not a values page. Four decisions already built into the product, each one checkable on a screen."
+      :eyebrow="sections.principles.eyebrow"
+      :title="sections.principles.title"
+      :lede="sections.principles.lede"
       tone="dark"
     />
 
@@ -234,9 +237,9 @@ const clusterLabel = `Three clusters on one line: ${CLUSTERS.map((c) => c.place)
   <Section id="where" tone="paper">
     <div class="grid gap-10 lg:grid-cols-12 lg:items-center lg:gap-14">
       <div class="lg:col-span-7">
-        <Eyebrow>Where it comes from</Eyebrow>
+        <Eyebrow>{{ sections.where.eyebrow }}</Eyebrow>
         <h2 class="mt-5 max-w-[22ch] font-display text-h2 font-semibold text-ink">
-          Built against three clusters, in their own hours.
+          {{ sections.where.title }}
         </h2>
         <p class="mt-6 max-w-[58ch] text-[1.0625rem] leading-[1.7] text-sub">
           <Ledgered :text="where" reformat />

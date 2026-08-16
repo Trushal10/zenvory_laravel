@@ -10,6 +10,13 @@ export default {
         paper: 'rgb(var(--paper) / <alpha-value>)',
         card: 'rgb(var(--card) / <alpha-value>)',
         ink: 'rgb(var(--ink) / <alpha-value>)',
+        // One step up from `ink`: the raised panel on an ink ground — the hero's
+        // leak meter, Card's `ink` tone. Both were already asking for
+        // `bg-inkSoft`, which Tailwind silently dropped because the token did
+        // not exist here, leaving the meter transparent on the hero and Card's
+        // ink tone as paper-white text on a paper page. Declared with the same
+        // CSS-variable form as its neighbours so it follows the theme.
+        inkSoft: 'rgb(var(--ink-soft) / <alpha-value>)',
         sub: 'rgb(var(--sub) / <alpha-value>)',
         line: 'rgb(var(--line) / <alpha-value>)',
         // Product tokens keep their CSS-variable form so they follow the theme.
@@ -45,7 +52,23 @@ export default {
           700: '#8E2B26',
         },
         info: 'rgb(var(--info) / <alpha-value>)',
-        mute: '#8A9995',
+
+        /**
+         * The de-emphasised tone: input placeholders, "optional" markers, result
+         * counts, the "in writing" stamp on a guide card.
+         *
+         * Was #8A9995, which is 2.8:1 on paper — WCAG AA wants 4.5:1 for text
+         * this size, and axe flagged it on /guides and /contact. Every use of it
+         * is small type (11–12px), so there is no large-text exemption to lean
+         * on either.
+         *
+         * #626E6A clears 4.5:1 against all four light grounds the marketing site
+         * puts it on — paper (5.04), card (5.31), teal-50 (4.82) and gold-100
+         * (4.66) — while staying a step lighter than `sub` at #5C6A66, which is
+         * the whole reason the token exists. Anything lighter fails one of the
+         * two tinted grounds even when it passes on paper.
+         */
+        mute: '#626E6A',
       },
 
       // Marketing display scale — unused by the product app.
@@ -57,6 +80,14 @@ export default {
         // right half of the viewport empty.
         pageTitle: ['clamp(2.25rem, 4.8vw, 3.5rem)', { lineHeight: '1.06', letterSpacing: '-0.03em' }],
         h2: ['clamp(1.9rem, 3.6vw, 2.9rem)', { lineHeight: '1.12', letterSpacing: '-0.025em' }],
+        // The step the scale was missing. Between `h2` at up to 46px and `h3` at
+        // 19px there was nothing, so a heading that leads a COLUMN rather than a
+        // section had to pick one: the contact form's two column headings took
+        // `h2` and came out nearly as large as the page's own h1, while the
+        // guides featured card and its signup block each hand-rolled the same
+        // clamp() inline. This is that clamp, named — no visual change to the
+        // two that already used it, and the fix for the two that could not.
+        h2Sub: ['clamp(1.5rem, 2.4vw, 2rem)', { lineHeight: '1.2', letterSpacing: '-0.02em' }],
         h3: ['1.175rem', { lineHeight: '1.35', letterSpacing: '-0.012em' }],
         lede: ['clamp(1.05rem, 1.5vw, 1.2rem)', { lineHeight: '1.62' }],
       },

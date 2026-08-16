@@ -7,6 +7,7 @@ use App\Http\Middleware\RequireSetup;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -40,6 +41,22 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (ApiError $e, Request $request) {
             if ($request->is('api/*') || $request->expectsJson()) {
                 return response()->json($e->toBody(), $e->status);
+            }
+
+            return null;
+        });
+
+        /* The public marketing endpoints (routes/api.php) carry a rate limit,
+           and ThrottleRequests raises a plain 429 whose body is Laravel's
+           `{ message }`. Every client here reads `error` — lib/api.js falls back
+           to "Request failed (429)" otherwise — so it is restated in this API's
+           own shape, with a sentence a seller can act on rather than a status. */
+        $exceptions->render(function (ThrottleRequestsException $e, Request $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return response()->json([
+                    'error' => 'That is a lot of tries in a short time. Wait a minute and send it once more.',
+                    'code' => 'RATE_LIMITED',
+                ], 429, array_intersect_key($e->getHeaders(), array_flip(['Retry-After'])));
             }
 
             return null;

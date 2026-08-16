@@ -31,6 +31,26 @@ return [
         'model' => env('ANTHROPIC_MODEL', 'claude-opus-5'),
     ],
 
+    /* Public support contact, read by the marketing site.
+       ---------------------------------------------------------------------
+       These used to be string constants at the top of the marketing bundle,
+       with the WhatsApp number carrying a "replace before launch" comment that
+       nothing enforced — a placeholder one deploy away from being the live
+       number on a contact page. They are configuration now: the Blade shell
+       serialises this block into the page (resources/views/app.blade.php) and
+       lib/site.js reads it back, so changing the number that answers is an env
+       edit and a cache clear, not a rebuild.
+
+       `whatsapp` is digits only, country code included and nothing else —
+       wa.me rejects +, spaces and dashes. An empty value is honest rather than
+       broken: the site hides every WhatsApp route when it is unset instead of
+       linking somewhere nobody is listening. */
+    'support' => [
+        'whatsapp' => preg_replace('/\D/', '', (string) env('ZENVORY_WHATSAPP', '')),
+        'email' => env('ZENVORY_SUPPORT_EMAIL', 'support@zenvory.in'),
+        'hours' => env('ZENVORY_SUPPORT_HOURS', 'Mon–Sat, 10:00–19:00 IST'),
+    ],
+
     'plans' => [
         'free' => ['label' => 'Free', 'skuLimit' => 30, 'price' => 0, 'seats' => 2],
         'growth' => ['label' => 'Growth', 'skuLimit' => 500, 'price' => 499, 'seats' => 5],

@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\ClaimController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\InsightController;
 use App\Http\Controllers\Api\JobworkController;
+use App\Http\Controllers\Api\LeadController;
 use App\Http\Controllers\Api\MappingController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PaymentController;
@@ -48,6 +49,21 @@ Route::get('/health', fn () => response()->json([
 ]));
 
 Route::prefix('v1')->group(function () {
+
+    /* ---------------- marketing (open, throttled) ----------------
+       The public site's two forms: the /contact enquiry and the guides list.
+       Unauthenticated by necessity — the person has no account yet — so these
+       are the only writes in this API a stranger can reach, and the only ones
+       carrying a rate limit. The limits are per IP and sized for a human at a
+       keyboard: nobody sends five different enquiries in a minute, and nobody
+       subscribes ten times. Both requests also carry a honeypot field that is
+       rejected in validation, so a bot gets the same 422 a mistyped form does
+       and learns nothing from the difference. */
+    Route::prefix('leads')->group(function () {
+        Route::post('/', [LeadController::class, 'store'])->middleware('throttle:5,1');
+        Route::post('/subscribe', [LeadController::class, 'subscribe'])->middleware('throttle:10,1');
+        Route::get('/unsubscribe', [LeadController::class, 'unsubscribe'])->middleware('throttle:30,1');
+    });
 
     /* ---------------- auth (open) ---------------- */
     Route::prefix('auth')->group(function () {

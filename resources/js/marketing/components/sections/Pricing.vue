@@ -17,7 +17,7 @@ import Ledgered from '../ui/Ledgered.vue';
  * inr(); nothing here is typed twice.
  * ------------------------------------------------------------------ */
 
-const { eyebrow, title, lede, note, plans, comparison } = CONTENT.pricing;
+const { eyebrow, title, lede, note, plans, comparison, popularBadge, freePeriod } = CONTENT.pricing;
 const rows = comparison?.rows ?? [];
 
 /* content.js was written before the auth routes existed, so its CTAs still point
@@ -26,11 +26,6 @@ const rows = comparison?.rows ?? [];
  * means this stays correct after content.js is updated. */
 const START = /\b(start|sign\s?up|get started|try)\b/i;
 const planHref = (plan) => (START.test(plan.cta || '') ? '/register' : '/contact');
-
-/* Two strings the copy deck has no key for: plans carry `popular: true` but no
- * badge label, and Free carries an empty `period`. Both reported upstream. */
-const POPULAR_BADGE = 'Most popular';
-const NO_PERIOD = 'forever';
 
 const INCLUDED = 'included';
 
@@ -64,7 +59,7 @@ function cell(value) {
           ]"
         >
           <span v-if="plan.popular" class="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap">
-            <Chip tone="gold">{{ POPULAR_BADGE }}</Chip>
+            <Chip tone="gold">{{ popularBadge }}</Chip>
           </span>
 
           <h3 class="font-display text-h3 font-semibold text-ink">{{ plan.name }}</h3>
@@ -73,7 +68,7 @@ function cell(value) {
             <span class="font-mono text-[2rem] font-medium leading-none tracking-[-0.02em] tabular-nums text-ink">
               {{ inr(plan.price) }}
             </span>
-            <span class="text-sm text-sub">{{ plan.period || NO_PERIOD }}</span>
+            <span class="text-sm text-sub">{{ plan.period || freePeriod }}</span>
           </p>
 
           <!-- A floor under the tagline so the four CTAs land on one line across

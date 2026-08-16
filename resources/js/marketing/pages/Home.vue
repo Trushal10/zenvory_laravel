@@ -1,5 +1,7 @@
 <script setup>
 import { CONTENT } from '../lib/content';
+// Aliased: `SITE` below is this page's canonical origin, a different thing.
+import { SITE as SUPPORT } from '../lib/site';
 import { useSeo } from '../composables/useSeo';
 import Hero from '../components/sections/Hero.vue';
 import ProblemStrip from '../components/sections/ProblemStrip.vue';
@@ -29,7 +31,7 @@ const JSON_LD = {
         {
           '@type': 'ContactPoint',
           contactType: 'customer support',
-          email: CONTENT.footer.email.label,
+          email: SUPPORT.email,
           availableLanguage: CONTENT.contact.languages,
         },
       ],

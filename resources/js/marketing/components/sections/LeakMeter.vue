@@ -185,6 +185,12 @@ const geo = computed(() => {
   return { vbW, vbH, plotTop, plotBottom, indexBaseline, labelBaseline, barW, placed, leaders, y };
 });
 
+/* bars() already returns [] when CONTENT.leak has no rows, but the template
+   then reads geo.placed[0].x for the baseline and netBar for the story — both
+   of which throw on an empty chart and take the whole hero down with them.
+   Nothing renders unless there is something to render. */
+const ready = computed(() => geo.value.placed.length > 0);
+
 /** Rounded cap, square foot for totals; soft rectangle for floating steps.
  *  Radius shrinks with the bar so short bars never turn into pills. */
 function barPath({ x, y, w, h, capped }) {
@@ -277,7 +283,7 @@ const LEGEND = [
 
 <template>
   <div ref="wrapRef" class="w-full">
-    <div class="rounded-xl3 bg-inkSoft/70 p-4 ring-1 ring-teal-300/10 sm:p-6">
+    <div v-if="ready" class="rounded-xl3 bg-inkSoft/70 p-4 ring-1 ring-teal-300/10 sm:p-6">
       <svg
         ref="chartRef"
         :viewBox="`0 0 ${geo.vbW} ${geo.vbH}`"
@@ -430,7 +436,7 @@ const LEGEND = [
          contain its intrinsic layout, so the hidden table was widening document
          scrollWidth and giving the page a horizontal scrollbar. A block wrapper
          clips it properly. -->
-    <div class="sr-only">
+    <div v-if="ready" class="sr-only">
       <table>
         <caption>{{ story }}</caption>
         <thead>

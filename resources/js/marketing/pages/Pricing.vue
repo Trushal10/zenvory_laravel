@@ -20,7 +20,7 @@ import CTA from '../components/sections/CTA.vue';
  * ------------------------------------------------------------------ */
 
 const SITE = 'https://zenvory.in';
-const { plans, eyebrow, faqs } = CONTENT.pricing;
+const { plans, eyebrow, faqs, faqHead } = CONTENT.pricing;
 
 const JSON_LD = {
   '@context': 'https://schema.org',
@@ -98,11 +98,7 @@ useSeo({
 
   <!-- ── the questions that come before a card does ─────────────── -->
   <Section id="plan-questions" tone="paper">
-    <SectionHead
-      :eyebrow="CONTENT.faq.eyebrow"
-      title="What sellers ask before they pick a plan."
-      lede="Limits, switching and what happens on the day you cross one."
-    />
+    <SectionHead :eyebrow="CONTENT.faq.eyebrow" :title="faqHead.title" :lede="faqHead.lede" />
     <Accordion :items="faqs" />
   </Section>
 

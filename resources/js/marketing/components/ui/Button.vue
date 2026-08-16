@@ -1,10 +1,23 @@
 <script setup>
 import { computed } from 'vue';
-import { ArrowRight } from 'lucide-vue-next';
+import { ArrowRight, LoaderCircle } from 'lucide-vue-next';
 
 /**
- * The marketing button. Renders a <RouterLink> for `to`, an <a> for `href`,
- * and a plain <button> otherwise — the three branches the React version had.
+ * The marketing button. Renders a <RouterLink> for `to`, an <a> for `href`, and
+ * a plain <button> otherwise — the three branches the React version had.
+ *
+ * `type` is a declared prop rather than a fallthrough attribute. It used to be
+ * bound in the template as `!to && !href ? 'button' : undefined` while callers
+ * passed `type="submit"` through $attrs; that happened to work — fallthrough
+ * attrs are merged last and win — but it left the form's submit button
+ * depending on Vue's attribute-precedence rules for its correctness, which is
+ * not something the next edit here should have to know.
+ *
+ * `loading` exists because both public forms POST for real now. A button with no
+ * pending state invites a second click on a slow connection, and a spinner that
+ * appears without reserving its space makes the label jump. Here the glyph slot
+ * is occupied either way — the spinner replaces the arrow rather than joining it
+ * — so the width never changes mid-submit.
  */
 const props = defineProps({
   to: { type: String, default: '' },
@@ -12,12 +25,18 @@ const props = defineProps({
   variant: { type: String, default: 'primary' },
   size: { type: String, default: 'md' },
   icon: { type: [Object, Function, Boolean], default: undefined },
+  type: { type: String, default: 'button' },
+  disabled: { type: Boolean, default: false },
+  loading: { type: Boolean, default: false },
+  /** Announced while `loading` — what is happening, not that something is. */
+  loadingLabel: { type: String, default: 'Sending…' },
 });
 
 const BASE =
-  'group inline-flex select-none items-center justify-center gap-2 font-medium ' +
+  'group relative inline-flex select-none items-center justify-center gap-2 font-medium ' +
   'transition duration-200 ease-spring focus-visible:outline-none ' +
-  'focus-visible:ring-2 focus-visible:ring-offset-2 active:scale-[0.985]';
+  'focus-visible:ring-2 focus-visible:ring-offset-2 active:scale-[0.985] ' +
+  'disabled:pointer-events-none disabled:opacity-55 disabled:shadow-none';
 
 const VARIANTS = {
   primary:
@@ -38,6 +57,8 @@ const SIZES = {
 };
 
 const isLink = computed(() => props.variant === 'link');
+const isButton = computed(() => !props.to && !props.href);
+const inert = computed(() => props.disabled || props.loading);
 
 const classes = computed(() => [
   BASE,
@@ -59,7 +80,10 @@ const iconClass = computed(() => [
     :is="to ? 'RouterLink' : href ? 'a' : 'button'"
     :to="to || undefined"
     :href="href || undefined"
-    :type="!to && !href ? 'button' : undefined"
+    :type="isButton ? type : undefined"
+    :disabled="isButton && inert ? true : undefined"
+    :aria-disabled="!isButton && inert ? 'true' : undefined"
+    :aria-busy="loading ? 'true' : undefined"
     :class="classes"
   >
     <span
@@ -69,6 +93,17 @@ const iconClass = computed(() => [
       <slot />
     </span>
     <slot v-else />
-    <component :is="glyph" v-if="glyph" :class="iconClass" aria-hidden="true" />
+
+    <!-- The spinner takes the glyph's place rather than sitting beside it, so
+         the button keeps its width for the whole submit. -->
+    <LoaderCircle
+      v-if="loading"
+      class="h-4 w-4 shrink-0 motion-safe:animate-spin"
+      :stroke-width="2"
+      aria-hidden="true"
+    />
+    <component :is="glyph" v-else-if="glyph" :class="iconClass" aria-hidden="true" />
+
+    <span v-if="loading" class="sr-only">{{ loadingLabel }}</span>
   </component>
 </template>

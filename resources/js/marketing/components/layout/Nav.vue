@@ -1,9 +1,10 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { AnimatePresence, motion, useReducedMotion } from 'motion-v';
 import { Menu, X } from 'lucide-vue-next';
 import { CONTENT } from '../../lib/content';
+import { useScrollSpy } from '../../composables/useScrollSpy';
 import Container from '../ui/Container.vue';
 import Button from '../ui/Button.vue';
 import Mark from './Mark.vue';
@@ -114,6 +115,34 @@ watch(open, (isOpen) => {
   }
 });
 
+/* ── which section is being read ─────────────────────────────────────────────
+   The two anchor links computed their active state from `isExactActive`, a
+   ROUTE test that is false for anything with a hash — so "How it works" and
+   "Features" could never highlight, on the one page where they point somewhere.
+   The spy watches the sections themselves, so the highlight follows the scroll
+   rather than the last click. */
+const SPY_IDS = CONTENT.nav.links
+  .filter((link) => link.to.startsWith('/#'))
+  .map((link) => link.to.slice(2));
+
+const { active: activeSection, refresh: refreshSpy, disconnect: stopSpy } = useScrollSpy(SPY_IDS);
+
+/* Only the home page holds those sections. Anywhere else the observer has
+   nothing to watch, and leaving a stale id behind would highlight "Features"
+   on /pricing. */
+watch(
+  () => route.path,
+  async (path) => {
+    if (path === '/') {
+      await nextTick();
+      refreshSpy();
+    } else {
+      stopSpy();
+      activeSection.value = '';
+    }
+  },
+);
+
 const linkBase =
   'relative py-1 text-[0.9375rem] transition-colors duration-200 ' +
   'after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:origin-left ' +
@@ -128,8 +157,22 @@ const panelVariants = computed(() =>
 
 const isRoute = (link) => !link.to.includes('#');
 
-function deskLinkClass(link, isActive) {
-  const on = isRoute(link) && isActive;
+/**
+ * Whether a link is where the visitor currently is.
+ *
+ * Two different questions, because there are two kinds of link: a route link is
+ * active when the router says so, an anchor link is active when its section is
+ * the one on screen. `isExactActive` answers only the first, which is why the
+ * anchors were permanently dark before.
+ */
+function isCurrent(link, isExactActive) {
+  if (isRoute(link)) return isExactActive;
+
+  return route.path === '/' && activeSection.value === link.to.slice(2);
+}
+
+function deskLinkClass(link, isExactActive) {
+  const on = isCurrent(link, isExactActive);
 
   return [
     linkBase,
@@ -166,7 +209,12 @@ function deskLinkClass(link, isActive) {
           <ul class="flex items-center gap-8">
             <li v-for="link in CONTENT.nav.links" :key="link.to">
               <RouterLink v-slot="{ href, navigate, isExactActive }" :to="link.to" custom>
-                <a :href="href" :class="deskLinkClass(link, isExactActive)" @click="navigate">
+                <a
+                  :href="href"
+                  :aria-current="isCurrent(link, isExactActive) ? 'true' : undefined"
+                  :class="deskLinkClass(link, isExactActive)"
+                  @click="navigate"
+                >
                   {{ link.label }}
                 </a>
               </RouterLink>
@@ -236,13 +284,25 @@ function deskLinkClass(link, isActive) {
                         <RouterLink v-slot="{ href, navigate, isExactActive }" :to="link.to" custom>
                           <a
                             :href="href"
+                            :aria-current="isCurrent(link, isExactActive) ? 'true' : undefined"
                             :class="[
                               'flex items-center justify-between py-4 text-[1.0625rem] transition-colors',
-                              isRoute(link) && isExactActive ? 'font-medium text-ink' : 'text-sub hover:text-ink',
+                              isCurrent(link, isExactActive)
+                                ? 'font-medium text-ink'
+                                : 'text-sub hover:text-ink',
                             ]"
                             @click="navigate"
                           >
                             {{ link.label }}
+
+                            <!-- The panel is a list of destinations with no
+                                 underline to carry the state, so the current one
+                                 needs its own mark. -->
+                            <span
+                              v-if="isCurrent(link, isExactActive)"
+                              aria-hidden="true"
+                              class="h-1.5 w-1.5 shrink-0 rounded-full bg-teal-500"
+                            />
                           </a>
                         </RouterLink>
                       </li>

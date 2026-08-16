@@ -7,6 +7,7 @@
   --paper: 250 249 246;      /* warm label-paper white */
   --card: 255 255 255;
   --ink: 22 33 31;           /* deep green-black */
+  --ink-soft: 30 43 41;      /* one step up from ink — panels raised off it */
   --sub: 92 106 102;         /* muted ink */
   --line: 22 33 31;          /* used at low alpha for hairlines */
   --teal: 14 107 99;         /* primary — money kept */
@@ -20,6 +21,10 @@
   --paper: 15 22 21;
   --card: 22 32 30;
   --ink: 233 238 235;
+  /* In dark mode `ink` is the TEXT colour, so a "soft ink" panel would be a
+     near-white slab. The raised-panel role inverts with the theme: here it is a
+     step above the dark card, which is what a panel on a dark ground needs. */
+  --ink-soft: 30 42 40;
   --sub: 148 162 157;
   --line: 233 238 235;
   --teal: 62 168 156;
@@ -112,6 +117,7 @@ select.field { @apply pr-8 appearance-none bg-no-repeat; background-position: ri
   --paper: 250 249 246;
   --card: 255 255 255;
   --ink: 15 25 23;          /* deeper than the app's ink — more contrast on paper */
+  --ink-soft: 24 37 35;     /* the raised panel on an ink band (hero meter, ink cards) */
   --sub: 92 106 102;
   --line: 15 25 23;
   --teal: 14 107 99;
