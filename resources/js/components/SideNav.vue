@@ -9,6 +9,20 @@ import Chip from './ui/Chip.vue';
 
 defineEmits(['navigate']);
 
+/**
+ * `collapsed` turns the nav into a 64px icon rail: group headings and the plan
+ * meter come off, and each item keeps its label in the DOM as `sr-only` plus a
+ * `title` for the hover tooltip.
+ *
+ * The label stays rather than being replaced by an aria-label because it is
+ * already the accessible name — swapping in an attribute would mean two strings
+ * to keep in step, and the one a screen reader reads would be the one nobody
+ * looks at.
+ */
+defineProps({
+  collapsed: { type: Boolean, default: false },
+});
+
 const { workspace, can } = useAuth();
 
 const NAV = [
@@ -68,11 +82,19 @@ const skuPct = (ws) => `${Math.min(100, (ws.sku_count / ws.sku_limit) * 100)}%`;
 </script>
 
 <template>
-  <nav class="flex flex-col gap-5">
-    <div v-for="g in NAV" :key="g.group">
-      <p class="px-3 mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-sub/70">
+  <nav :class="['flex flex-col', collapsed ? 'gap-2' : 'gap-5']">
+    <div v-for="(g, gi) in NAV" :key="g.group">
+      <!-- Expanded: a heading. Collapsed: a hairline, so the six groups stay
+           legible as groups without a 64px rail trying to hold a word. The
+           first group needs neither — nothing sits above it to divide from. -->
+      <p
+        v-if="!collapsed"
+        class="px-3 mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-sub/70"
+      >
         {{ g.group }}
       </p>
+      <div v-else-if="gi > 0" aria-hidden="true" class="mx-3 mb-2 h-px bg-ink/[.08]" />
+
       <div class="flex flex-col gap-0.5">
         <!-- `custom` so the active rule can be exact for /admin (React's `end`)
              and prefix-matched for every child route, as NavLink did. -->
@@ -85,8 +107,10 @@ const skuPct = (ws) => `${Math.min(100, (ws.sku_count / ws.sku_limit) * 100)}%`;
         >
           <a
             :href="href"
+            :title="collapsed ? i.label : undefined"
             :class="[
-              'group flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13.5px] font-medium transition',
+              'group flex items-center rounded-lg py-2 text-[13.5px] font-medium transition',
+              collapsed ? 'justify-center px-0' : 'gap-2.5 px-3',
               (i.end ? isExactActive : isActive)
                 ? 'bg-teal-tint text-teal-deep'
                 : 'text-sub hover:text-ink hover:bg-ink/[.05]',
@@ -98,14 +122,18 @@ const skuPct = (ws) => `${Math.min(100, (ws.sku_count / ws.sku_limit) * 100)}%`;
               }
             "
           >
-            <component :is="i.icon" :size="16.5" :stroke-width="2.1" />
-            {{ i.label }}
+            <component :is="i.icon" :size="16.5" :stroke-width="2.1" class="shrink-0" />
+            <span :class="collapsed ? 'sr-only' : ''">{{ i.label }}</span>
           </a>
         </RouterLink>
       </div>
     </div>
 
-    <div v-if="workspace" class="mt-auto card p-3 bg-paper/60">
+    <!-- The plan meter is a label, a chip, a ratio and a bar. None of that
+         survives a 64px rail legibly, and a squeezed version would be worse
+         than none — so the collapsed rail drops it and Settings still carries
+         the same figures. -->
+    <div v-if="workspace && !collapsed" class="mt-auto card p-3 bg-paper/60">
       <p class="text-[11px] uppercase tracking-wider text-sub/80 font-semibold">Plan</p>
       <div class="mt-1 flex items-center justify-between">
         <Chip tone="warn" class="!text-[11.5px]">{{ workspace.plan_info?.label }}</Chip>

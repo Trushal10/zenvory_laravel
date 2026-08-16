@@ -1,9 +1,10 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { Bell, Sun, Moon, LogOut, Menu, X, Search } from 'lucide-vue-next';
+import { Bell, Sun, Moon, LogOut, Menu, X, Search, PanelLeftClose, PanelLeftOpen } from 'lucide-vue-next';
 import { useAuth } from '../stores/auth';
 import { useTheme } from '../composables/useTheme';
+import { useSidebar } from '../composables/useSidebar';
 import { api } from '../lib/api';
 import Brand from './Brand.vue';
 import SideNav from './SideNav.vue';
@@ -11,6 +12,7 @@ import SideNav from './SideNav.vue';
 /** The product app's frame: sidebar, topbar, and the routed page. Port of Layout.jsx. */
 const { user, workspace, signOut } = useAuth();
 const { dark, toggle } = useTheme();
+const { collapsed, toggle: toggleSidebar } = useSidebar();
 const router = useRouter();
 
 const mobileOpen = ref(false);
@@ -46,12 +48,20 @@ function submitSearch() {
 
 <template>
   <div class="min-h-screen flex">
-    <!-- sidebar — desktop -->
+    <!-- sidebar — desktop. Collapses to a 64px icon rail; the width is the only
+         thing that animates, and `motion-safe:` leaves it instant for anyone who
+         asked for less motion. -->
     <aside
-      class="hidden lg:flex w-[232px] shrink-0 flex-col gap-6 border-r hairline bg-card/60 px-3 py-5 sticky top-0 h-screen overflow-y-auto scroll-slim"
+      id="zv-sidenav"
+      :class="[
+        'hidden lg:flex shrink-0 flex-col gap-6 border-r hairline bg-card/60 py-5',
+        'sticky top-0 h-screen overflow-y-auto overflow-x-hidden scroll-slim',
+        'motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-out',
+        collapsed ? 'w-[64px] px-2' : 'w-[232px] px-3',
+      ]"
     >
-      <Brand />
-      <SideNav />
+      <Brand :compact="collapsed" />
+      <SideNav :collapsed="collapsed" />
     </aside>
 
     <!-- sidebar — mobile sheet -->
@@ -76,6 +86,21 @@ function submitSearch() {
         <div class="flex items-center gap-3 px-4 sm:px-6 h-[58px]">
           <button class="lg:hidden p-1.5 -ml-1 text-sub" aria-label="Open menu" @click="mobileOpen = true">
             <Menu :size="19" />
+          </button>
+
+          <!-- Desktop collapse, in the slot the mobile menu button occupies
+               below `lg` — one place to look for "the sidebar control" at any
+               width. aria-expanded describes the sidebar, so the button reports
+               the state it controls rather than its own. -->
+          <button
+            class="hidden lg:block p-1.5 -ml-1 rounded-lg text-sub hover:text-ink hover:bg-ink/[.05]"
+            :aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+            :aria-expanded="!collapsed"
+            aria-controls="zv-sidenav"
+            @click="toggleSidebar"
+          >
+            <PanelLeftOpen v-if="collapsed" :size="18" />
+            <PanelLeftClose v-else :size="18" />
           </button>
 
           <div class="hidden sm:block">
