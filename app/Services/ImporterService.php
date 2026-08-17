@@ -37,7 +37,24 @@ class ImporterService
             'sub_order_id' => ['suborderno', 'suborderid', 'orderid', 'orderno', 'suborder'],
             'settlement_date' => ['paymentdate', 'settlementdate', 'payoutdate', 'date'],
             'settlement_amount' => ['finalsettlementamount', 'settlementamount', 'netamount', 'payoutamount', 'amount', 'totalsettlement'],
-            'fees_total' => ['totalfees', 'fees', 'deductions', 'meeshocommissionincltaxes', 'commission'],
+            /**
+             * TOTAL fees only — never a single fee line.
+             *
+             * `meeshocommissionincltaxes` and `commission` used to be here, and on
+             * a live Meesho payment sheet `commission` substring-matched
+             * "Meesho Commission Percentage" before it ever reached
+             * "Meesho Commission (Incl. GST)" — so fees_total was set to a
+             * PERCENTAGE like 12.5 and every profit figure behind it was wrong.
+             *
+             * Removing them is the fix rather than reordering them, because even
+             * the correct commission column is one deduction out of a dozen: that
+             * sheet spreads fees across fixed fee, warehousing, return premium,
+             * shipping, return shipping, support-service charges and waivers, with
+             * no column totalling them. With fees_total absent, orderEconomics()
+             * derives fees as `gross − settlement`, which captures all of it.
+             * A single line item masquerading as the total understates fees badly.
+             */
+            'fees_total' => ['totalfees', 'totaldeductions', 'fees', 'deductions'],
             'status' => ['orderstatus', 'liveorderstatus', 'status'],
         ],
         'returns' => [
@@ -58,6 +75,15 @@ class ImporterService
         'payments' => ['sub_order_id', 'settlement_amount'],
         'returns' => ['sub_order_id'],
     ];
+
+    /**
+     * How many rows down to hunt for the header row.
+     *
+     * A live Meesho payment sheet needs 2 (banners on row 1, headers on row 2).
+     * Eight leaves room for a wordier preamble without ever reaching far enough
+     * to mistake a data row for a header on a small file.
+     */
+    private const HEADER_SEARCH_ROWS = 8;
 
     /* ------------------------------------------------------------------ *
      *  Column limits.
@@ -216,18 +242,115 @@ class ImporterService
      * associative array keyed by header — the shape Papa.parse({header:true})
      * and XLSX.utils.sheet_to_json both produced.
      */
-    public static function parseFile(string $contents, string $filename): array
+    public static function parseFile(string $contents, string $filename, string $kind = ''): array
     {
         $lower = strtolower($filename);
 
         if (str_ends_with($lower, '.xlsx') || str_ends_with($lower, '.xls')) {
-            return self::parseSpreadsheet($contents, $lower);
+            return self::parseSpreadsheet($contents, $kind);
         }
 
-        return self::parseCsv($contents);
+        return self::parseCsv($contents, $kind);
     }
 
-    private static function parseCsv(string $contents): array
+    /**
+     * How well a candidate header row maps for this report kind.
+     *
+     * Returns the number of REQUIRED fields the row satisfies, or -1 when the
+     * kind is unknown so callers fall back to "first non-empty row". Counting
+     * required fields rather than all mapped ones is what makes the choice
+     * decisive: on a Meesho payment sheet the banner row above the headers maps
+     * nothing at all, while the header row maps every required field.
+     */
+    private static function headerScore(string $kind, array $cells): int
+    {
+        if (!isset(self::DICTIONARIES[$kind])) {
+            return -1;
+        }
+
+        $headers = array_map(static fn ($c) => trim((string) $c), $cells);
+        if (!array_filter($headers, static fn ($h) => $h !== '')) {
+            return 0;
+        }
+
+        ['mapping' => $mapping] = self::autoMap($kind, $headers);
+
+        $hits = 0;
+        foreach (self::REQUIRED[$kind] as $field) {
+            if (isset($mapping[$field])) {
+                $hits++;
+            }
+        }
+
+        return $hits;
+    }
+
+    /**
+     * Find the row the headers are actually on.
+     *
+     * Marketplace exports do not reliably put headers on line 1. A live Meesho
+     * "Order Payments" sheet opens with a row of merged group banners — "Order
+     * Related Details", "Payment Details", "Revenue Details" — and puts the real
+     * headers on row 2, with a formula legend ("A", "B", "(B + C + G + …)") on
+     * row 3 underneath them. Reading row 1 as the header row produced
+     * "Couldn't find required column(s): sub_order_id, settlement_amount" on a
+     * file that contains both.
+     *
+     * So the first rows are scored against the dictionary and the best one wins,
+     * rather than the first one being trusted. Ties go to the earliest row: a
+     * later row that maps equally well is data that happens to look like a
+     * header, and skipping real rows is worse than including a junk one — the
+     * junk one is caught by row validation and reported with its line number.
+     *
+     * Only the first few rows are considered. A header row further down than
+     * that is not a preamble, it is a different file.
+     */
+    private static function findHeaderRow(string $kind, array $matrix): int
+    {
+        $limit = min(self::HEADER_SEARCH_ROWS, count($matrix));
+
+        $bestRow = null;
+        $bestScore = 0;
+
+        for ($i = 0; $i < $limit; $i++) {
+            $score = self::headerScore($kind, $matrix[$i]);
+
+            // Unknown kind: no dictionary to score against, so take the first
+            // row that has any content at all.
+            if ($score === -1) {
+                if (array_filter($matrix[$i], static fn ($c) => trim((string) $c) !== '')) {
+                    return $i;
+                }
+                continue;
+            }
+
+            if ($score > $bestScore) {
+                $bestScore = $score;
+                $bestRow = $i;
+            }
+        }
+
+        if ($bestRow !== null) {
+            return $bestRow;
+        }
+
+        // Nothing mapped anywhere in the search window. Fall back to the first
+        // row with content so autoMap() can raise its own "missing column(s)"
+        // error listing the headers it actually found — which is the message
+        // that tells the seller what is wrong with their file.
+        foreach ($matrix as $i => $cells) {
+            if ($i >= $limit) {
+                break;
+            }
+            if (array_filter($cells, static fn ($c) => trim((string) $c) !== '')) {
+                return $i;
+            }
+        }
+
+        return 0;
+    }
+
+    private static function parseCsv(string $contents, string $kind = ''): array
     {
         // A real stream, not str_getcsv per line: only fgetcsv handles a quoted
         // field containing a newline, which marketplace exports do produce in
@@ -236,8 +359,7 @@ class ImporterService
         fwrite($handle, self::stripBom($contents));
         rewind($handle);
 
-        $headers = null;
-        $rows = [];
+        $matrix = [];
 
         while (($cells = fgetcsv($handle, 0, ',', '"', '\\')) !== false) {
             // skipEmptyLines: a line that parsed to a single empty cell is blank.
@@ -245,28 +367,70 @@ class ImporterService
                 continue;
             }
 
-            if ($headers === null) {
-                $headers = array_map(static fn ($h) => trim((string) $h), $cells);
-                continue;
-            }
-
-            $row = [];
-            foreach ($headers as $i => $h) {
-                $row[$h] = $cells[$i] ?? '';
-            }
-            $rows[] = $row;
+            $matrix[] = $cells;
         }
 
         fclose($handle);
 
-        if ($headers === null) {
+        if (!$matrix) {
             throw new ApiError(400, 'Could not read this file as CSV');
         }
 
-        return [$headers, $rows];
+        // The same header hunt the spreadsheet path does. A CSV exported from the
+        // same marketplace panel carries the same preamble rows.
+        return self::splitHeaderAndRows($kind, $matrix);
     }
 
-    private static function parseSpreadsheet(string $contents, string $lower): array
+    /**
+     * Turn a raw matrix into [headers, associative rows], finding the header row
+     * first and discarding whatever sat above it.
+     *
+     * Shared by both readers so a .csv and a .xlsx of the same export are read
+     * identically — a file that imports as one and fails as the other is the kind
+     * of difference nobody can debug from the outside.
+     */
+    private static function splitHeaderAndRows(string $kind, array $matrix): array
+    {
+        $matrix = array_values($matrix);
+        $at = self::findHeaderRow($kind, $matrix);
+
+        /* The 1-based line the first DATA row sits on, carried out so row errors
+           can name the line the seller will find when they open the file. With a
+           header on row 1 this is 2, which is what the old hardcoded `$i + 2`
+           assumed; with a Meesho payment sheet's banner row above the headers it
+           is 3, and reporting 2 would send them to the header row itself. */
+        $firstDataLine = $at + 2;
+
+        $headers = array_map(static fn ($h) => trim((string) $h), $matrix[$at] ?? []);
+        $rows = [];
+
+        foreach (array_slice($matrix, $at + 1) as $cells) {
+            $row = [];
+            foreach ($headers as $i => $h) {
+                // Duplicate header names do occur — a Meesho payment sheet lists
+                // "Fixed Fee (Incl. GST)" twice. Keyed by name, the later column
+                // wins; neither is a field this importer reads, so the collision
+                // is recorded here rather than worked around.
+                $value = $cells[$i] ?? '';
+                $row[$h] = $value === null ? '' : $value;
+            }
+            $rows[] = $row;
+        }
+
+        return [$headers, $rows, $firstDataLine];
+    }
+
+    /**
+     * Read a workbook into [headers, rows].
+     *
+     * Picks the SHEET as well as the header row. A live Meesho payment workbook
+     * ships four sheets — "Order Payments", "Ads Cost", "Referral Payments",
+     * "Compensation and Recovery" — and `getSheet(0)` only worked because the one
+     * that matters happens to come first. It is not guaranteed to, and three of
+     * the four have their own headers that map nothing, so the sheet is chosen by
+     * how well it maps rather than by position.
+     */
+    private static function parseSpreadsheet(string $contents, string $kind = ''): array
     {
         $tmp = tempnam(sys_get_temp_dir(), 'zvimp');
         file_put_contents($tmp, $contents);
@@ -274,33 +438,41 @@ class ImporterService
         try {
             $reader = IOFactory::createReaderForFile($tmp);
             $reader->setReadDataOnly(true);
-            $sheet = $reader->load($tmp)->getSheet(0);
+            $book = $reader->load($tmp);
 
-            // formatData = false, so dates arrive as Excel serial numbers and
-            // parseDate()'s numeric branch handles them — the same thing the
-            // `xlsx` package did without cellDates.
-            $matrix = $sheet->toArray(null, true, false, false);
+            $best = null;      // [headers, rows]
+            $bestScore = -1;
+
+            foreach (range(0, $book->getSheetCount() - 1) as $index) {
+                // formatData = false, so dates arrive as Excel serial numbers and
+                // parseDate()'s numeric branch handles them — the same thing the
+                // `xlsx` package did without cellDates.
+                $matrix = $book->getSheet($index)->toArray(null, true, false, false);
+                if (!$matrix) {
+                    continue;
+                }
+
+                $at = self::findHeaderRow($kind, $matrix);
+                $score = self::headerScore($kind, $matrix[$at] ?? []);
+
+                // No dictionary to score against: keep the original behaviour and
+                // read the first sheet that has anything in it.
+                if ($score === -1) {
+                    return self::splitHeaderAndRows($kind, $matrix);
+                }
+
+                // Strictly greater, so the earliest sheet wins a tie — the export
+                // leads with the sheet it is about.
+                if ($score > $bestScore) {
+                    $bestScore = $score;
+                    $best = self::splitHeaderAndRows($kind, $matrix);
+                }
+            }
         } finally {
             @unlink($tmp);
         }
 
-        if (!$matrix) {
-            return [[], []];
-        }
-
-        $headers = array_map(static fn ($h) => trim((string) $h), array_shift($matrix));
-        $rows = [];
-
-        foreach ($matrix as $cells) {
-            $row = [];
-            foreach ($headers as $i => $h) {
-                $value = $cells[$i] ?? '';
-                $row[$h] = $value === null ? '' : $value; // defval: ''
-            }
-            $rows[] = $row;
-        }
-
-        return [$headers, $rows];
+        return $best ?? [[], [], 2];
     }
 
     private static function stripBom(string $s): string
@@ -358,14 +530,16 @@ class ImporterService
     /* ---------------- normalisation ---------------- */
 
     /** Normalise raw rows using a mapping; collect row-level issues by line. */
-    public static function normalizeRows(string $kind, array $rows, array $mapping): array
+    public static function normalizeRows(string $kind, array $rows, array $mapping, int $firstDataLine = 2): array
     {
         $out = [];
         $errors = [];
 
         foreach ($rows as $i => $raw) {
             $get = static fn (string $f) => isset($mapping[$f]) ? ($raw[$mapping[$f]] ?? null) : null;
-            $line = $i + 2; // 1-based + header
+            // Absolute line in the uploaded file, so an error points at the row
+            // the seller will actually find when they open it.
+            $line = $i + $firstDataLine;
 
             $subId = self::text($get('sub_order_id'), self::MAX['sub_order_id']);
             if ($subId === null) {
@@ -443,7 +617,7 @@ class ImporterService
 
     public static function stage($ws, $user, string $kind, string $filename, string $contents): array
     {
-        [$headers, $raw] = self::parseFile($contents, $filename);
+        [$headers, $raw, $firstDataLine] = self::parseFile($contents, $filename, $kind);
 
         if (!$raw) {
             throw new ApiError(400, 'The file has no data rows');
@@ -458,7 +632,7 @@ class ImporterService
             );
         }
 
-        ['rows' => $rows, 'errors' => $errors] = self::normalizeRows($kind, $raw, $mapping);
+        ['rows' => $rows, 'errors' => $errors] = self::normalizeRows($kind, $raw, $mapping, $firstDataLine);
 
         $id = Helpers::uid('upl');
         DB::insert(
